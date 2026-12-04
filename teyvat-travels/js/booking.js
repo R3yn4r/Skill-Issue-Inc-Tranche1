@@ -1,4 +1,5 @@
-/* Booking panel for the nation pages. Concept bookings are stored locally; nothing is sent or charged. */
+/* Booking panel for the nation pages. It builds one dialog, fills it from the package data below,
+   and keeps everything in the browser: nothing is sent, saved, or charged. */
 (function () {
   "use strict";
 
@@ -8,21 +9,17 @@
   }
 
   const MIN_TRAVELLERS = 1;
-  const MAX_TRAVELLERS = 12;
+  const MAX_TRAVELLERS = 10;
   const DEFAULT_TRAVELLERS = 2;
   const CLOSE_DELAY = 220;
-  const BOOKINGS_STORAGE_KEY = "tt_bookings";
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const NAME_PATTERN = /^\p{L}+$/u;
-  const PHONE_PATTERN = /^(?:09\d{9}|\+639\d{9})$/;
 
   /* Package data mirrors the cards on index.html. Update prices and durations in both places. */
   const PACKAGES = {
     mondstadt: {
       name: "Mondstadt",
-      code: "MOND-01",
       accent: "#82d7bd",
-      image: "../assets/img/mondstadt.webp",
+      image: "assets/img/mondstadt.webp",
       imageAlt: "The green highlands and clear blue skies of Mondstadt",
       title: "The City of Freedom Expedition",
       duration: "3 Days / 2 Nights",
@@ -32,9 +29,8 @@
     },
     liyue: {
       name: "Liyue",
-      code: "LIYU-02",
       accent: "#e7bd69",
-      image: "../assets/img/liyue.jpeg",
+      image: "assets/img/liyue.jpeg",
       imageAlt: "Warm sunset over the rocky peaks and valleys of Liyue",
       title: "The Harbor of Stone and Commerce",
       duration: "4 Days / 3 Nights",
@@ -44,9 +40,8 @@
     },
     inazuma: {
       name: "Inazuma",
-      code: "INAZ-03",
       accent: "#c59bed",
-      image: "../assets/img/inazuma.webp",
+      image: "assets/img/inazuma.webp",
       imageAlt: "Inazuma's island architecture framed by glowing cherry blossoms",
       title: "The Realm of Eternal Thunder",
       duration: "4 Days / 3 Nights",
@@ -56,9 +51,8 @@
     },
     sumeru: {
       name: "Sumeru",
-      code: "SUME-04",
       accent: "#a6d46c",
-      image: "../assets/img/sumeru.webp",
+      image: "assets/img/sumeru.webp",
       imageAlt: "A great tree rises above Sumeru's green hills and waterfalls",
       title: "The City of Wisdom & Rainforest Retreat",
       duration: "3 Days / 3 Nights",
@@ -68,9 +62,8 @@
     },
     fontaine: {
       name: "Fontaine",
-      code: "FONT-05",
       accent: "#7ed9e7",
-      image: "../assets/img/fontaine.webp",
+      image: "assets/img/fontaine.webp",
       imageAlt: "The luminous towers and blue waters of Fontaine",
       title: "The Capital of Justice, Steam, and Aquanics",
       duration: "5 Days / 4 Nights",
@@ -80,9 +73,8 @@
     },
     natlan: {
       name: "Natlan",
-      code: "NATL-06",
       accent: "#ff936d",
-      image: "../assets/img/natlan.webp",
+      image: "assets/img/natlan.webp",
       imageAlt: "Natlan's sunlit volcanic plains and distant mesas",
       title: "The Land of Ash, Hot Springs, and Valor",
       duration: "4 Days / 3 Nights",
@@ -92,9 +84,8 @@
     },
     snezhnaya: {
       name: "Snezhnaya",
-      code: "SNEZ-07",
       accent: "#a6ddf3",
-      image: "../assets/img/snezhnaya.webp",
+      image: "assets/img/snezhnaya.webp",
       imageAlt: "A frozen Snezhnaya skyline beneath a deep blue, starry sky",
       title: "The Eternal White Tundra",
       duration: "5 Days / 4 Nights",
@@ -177,7 +168,6 @@
                         <output class="bk-stepper__value" id="bk-travellers">2</output>
                         <button class="bk-stepper__btn" type="button" data-bk-step="1" aria-label="Add a traveller">+</button>
                       </div>
-                      <p class="bk-error" id="bk-travellers-control-error" hidden></p>
                     </div>
                   </div>
                 </section>
@@ -230,15 +220,11 @@
               <div data-bk-views="review">
                 <h3 class="bk-h3">Your details</h3>
                 <dl class="bk-review" id="bk-review-list"></dl>
-                <p class="bk-error" id="bk-save-error" aria-live="polite" hidden></p>
               </div>
 
               <div class="bk-done" data-bk-views="done">
                 <span class="bk-done__icon" aria-hidden="true">&#10003;</span>
-                <div class="bk-done__copy">
-                  <p id="bk-done-message"></p>
-                  <p class="bk-done__reference" id="bk-reference"></p>
-                </div>
+                <p id="bk-done-message"></p>
               </div>
             </div>
 
@@ -328,23 +314,10 @@
     total: byId("bk-total"),
     totalNote: byId("bk-total-note"),
     reviewList: byId("bk-review-list"),
-    doneMessage: byId("bk-done-message"),
-    reference: byId("bk-reference"),
-    saveError: byId("bk-save-error"),
-    travellersControl: overlay.querySelector(".bk-stepper")
+    doneMessage: byId("bk-done-message")
   };
   const stepButtons = Array.from(overlay.querySelectorAll("[data-bk-step]"));
-  els.travellersControl.id = "bk-travellers-control";
-  els.travellersControl.tabIndex = -1;
-  const validatedFields = [
-    els.date,
-    els.first,
-    els.last,
-    els.email,
-    els.phone,
-    els.travellersControl,
-    els.ack
-  ];
+  const validatedFields = [els.date, els.first, els.last, els.email, els.phone, els.ack];
 
   /* Formats a number as pesos, such as 25000 to a peso sign and 25,000. */
   function formatPeso(amount) {
@@ -363,9 +336,11 @@
       String(date.getDate()).padStart(2, "0");
   }
 
-  /* Returns today in local time so a departure date cannot be set in the past. */
-  function todayISO() {
-    return toISODate(new Date());
+  /* Earliest bookable day is tomorrow, in the visitor's own time zone. */
+  function tomorrowISO() {
+    const date = new Date();
+    date.setDate(date.getDate() + 1);
+    return toISODate(date);
   }
 
   /* Turns a YYYY-MM-DD value into a readable date without a time zone shift. */
@@ -427,25 +402,19 @@
 
   /* Returns an error message for one field, or an empty string when it is valid. */
   function getError(field) {
-    const value = typeof field.value === "string" ? field.value.trim() : "";
+    const value = field.value.trim();
 
     if (field === els.date) {
       if (!field.value) {
         return "Choose a departure date.";
       }
-      return field.value < todayISO() ? "Choose today or a later departure date." : "";
+      return field.value < field.min ? "Choose a date after today." : "";
     }
     if (field === els.first) {
-      if (!value) {
-        return "Enter your first name.";
-      }
-      return NAME_PATTERN.test(value) ? "" : "Use letters only for your first name.";
+      return value ? "" : "Enter your first name.";
     }
     if (field === els.last) {
-      if (!value) {
-        return "Enter your last name.";
-      }
-      return NAME_PATTERN.test(value) ? "" : "Use letters only for your last name.";
+      return value ? "" : "Enter your last name.";
     }
     if (field === els.email) {
       if (!value) {
@@ -457,12 +426,9 @@
       if (!value) {
         return "Enter your phone number.";
       }
-      return PHONE_PATTERN.test(value) ? "" : "Use 09XXXXXXXXX or +639XXXXXXXXX format.";
-    }
-    if (field === els.travellersControl) {
-      return state.travellers >= MIN_TRAVELLERS && state.travellers <= MAX_TRAVELLERS
-        ? ""
-        : "Choose between 1 and 12 travellers.";
+      const digits = value.replace(/\D/g, "");
+      const looksValid = /^[+()\d\s.-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
+      return looksValid ? "" : "Enter a valid phone number.";
     }
     if (field === els.ack) {
       return field.checked ? "" : "Please tick this box to continue.";
@@ -534,62 +500,6 @@
     addReviewRow("Estimated total", formatPeso(pkg.price * state.travellers));
   }
 
-  /* Reads existing concept bookings and reports storage or data errors in the review step. */
-  function readBookings() {
-    let storedValue;
-    try {
-      storedValue = window.localStorage.getItem(BOOKINGS_STORAGE_KEY);
-    } catch (error) {
-      return {
-        bookings: null,
-        error: "This browser could not access local storage. No booking was saved."
-      };
-    }
-
-    if (storedValue === null) {
-      return { bookings: [], error: "" };
-    }
-
-    let bookings;
-    try {
-      bookings = JSON.parse(storedValue);
-    } catch (error) {
-      return {
-        bookings: null,
-        error: "Saved booking data could not be read. No booking was saved."
-      };
-    }
-
-    if (!Array.isArray(bookings)) {
-      return {
-        bookings: null,
-        error: "Saved booking data has an unexpected format. No booking was saved."
-      };
-    }
-
-    return { bookings: bookings, error: "" };
-  }
-
-  /* Builds a year-specific reference using the highest matching stored sequence. */
-  function createReferenceNumber(bookings, year) {
-    const prefix = "TT-" + year + "-";
-    const referencePattern = new RegExp("^TT-" + year + "-(\\d+)$");
-    let highestNumber = 0;
-
-    bookings.forEach(function (booking) {
-      const reference = booking && typeof booking.reference_no === "string"
-        ? booking.reference_no
-        : "";
-      const match = referencePattern.exec(reference);
-
-      if (match) {
-        highestNumber = Math.max(highestNumber, Number(match[1]));
-      }
-    });
-
-    return prefix + String(highestNumber + 1).padStart(4, "0");
-  }
-
   /* Validates the form, then moves to the review step or focuses the first problem. */
   function handleSubmit(event) {
     event.preventDefault();
@@ -612,61 +522,17 @@
     }
 
     renderReview();
-    els.saveError.textContent = "";
-    els.saveError.hidden = true;
     setView("review");
     els.title.focus({ preventScroll: true });
   }
 
-  /* Saves the concept booking locally before displaying its reference number. */
+  /* Completes the concept and shows the confirmation message. */
   function handleConfirm() {
-    if (state.view !== "review") {
-      return;
-    }
-
     const pkg = PACKAGES[state.key];
-    const stored = readBookings();
-    if (stored.error) {
-      els.saveError.textContent = stored.error;
-      els.saveError.hidden = false;
-      return;
-    }
-
-    const createdAt = new Date();
-    const referenceNumber = createReferenceNumber(stored.bookings, createdAt.getFullYear());
-    const booking = {
-      reference_no: referenceNumber,
-      package_code: pkg.code,
-      nation: pkg.name,
-      full_name: els.first.value.trim() + " " + els.last.value.trim(),
-      email: els.email.value.trim(),
-      contact_number: els.phone.value.trim(),
-      travel_date: els.date.value,
-      num_guests: state.travellers,
-      total_price: pkg.price * state.travellers,
-      booking_status: "Pending",
-      payment_status: "Unpaid",
-      created_at: createdAt.toISOString()
-    };
-
-    try {
-      window.localStorage.setItem(
-        BOOKINGS_STORAGE_KEY,
-        JSON.stringify(stored.bookings.concat(booking))
-      );
-    } catch (error) {
-      els.saveError.textContent = "This browser could not save the booking. Please try again.";
-      els.saveError.hidden = false;
-      return;
-    }
-
-    els.saveError.textContent = "";
-    els.saveError.hidden = true;
     els.doneMessage.textContent = "Thank you, " + els.first.value.trim() + "! Your " + pkg.name +
       " expedition for " + state.travellers + " " + travellerWord(state.travellers) +
       ", departing " + formatDate(els.date.value) + ", is complete as a concept. " +
       "Nothing was booked, charged, or sent anywhere, because Teyvat Travels is a fan-made project.";
-    els.reference.textContent = "Reference number: " + referenceNumber;
     setView("done");
     els.title.focus({ preventScroll: true });
   }
@@ -678,9 +544,6 @@
     validatedFields.forEach(function (field) {
       setFieldError(field, "");
     });
-    els.saveError.textContent = "";
-    els.saveError.hidden = true;
-    els.reference.textContent = "";
     els.destination.value = state.key;
     updateSummary();
     setView("form");
@@ -715,7 +578,8 @@
       els.destination.value = requested;
     }
 
-    els.date.min = todayISO();
+    els.date.min = tomorrowISO();
+    populateAvailableDates();
     updateSummary();
 
     setBackgroundInert(true);
@@ -791,50 +655,195 @@
     }
   }
 
-  /* Routes clicks on the dialog's buttons by their data attributes. */
-  function handleOverlayClick(event) {
-    const stepButton = event.target.closest("[data-bk-step]");
-
-    if (stepButton) {
-      const next = state.travellers + Number(stepButton.dataset.bkStep);
-      if (next >= MIN_TRAVELLERS && next <= MAX_TRAVELLERS) {
-        state.travellers = next;
-        updateSummary();
-        if (els.travellersControl.getAttribute("aria-invalid") === "true") {
-          setFieldError(els.travellersControl, getError(els.travellersControl));
-        }
-      }
-      return;
-    }
-
-    if (event.target.closest("[data-bk-cancel], [data-bk-done]")) {
-      closePanel(true);
-    } else if (event.target.closest("[data-bk-close]")) {
-      closePanel(state.view === "done");
-    } else if (event.target.closest("[data-bk-edit]")) {
-      setView("form");
-      els.destination.focus();
-    } else if (event.target.closest("[data-bk-confirm]")) {
-      handleConfirm();
-    }
-  }
-
-  /* Switches the package card when another destination is chosen. */
+  /* Switches the package card when another destination is chosen, and refreshes the available dates. */
   function handleDestinationChange() {
     state.key = els.destination.value;
     updateSummary();
+    populateAvailableDates();
+  }
+
+  /* =========================================================
+     Available-dates integration with Availability admin
+     Reads tt_admin_departures_v1 + tt_admin_bookings_v1 and
+     replaces the free-text date input with a <select> of available
+     departure dates.  Falls back to a plain date input when no
+     departure schedule has been configured by the admin.
+     Visible in the booking panel date field on nation pages.
+     ========================================================= */
+
+  /* Reads and returns the departures array from localStorage.
+     Returns [] if storage is unavailable, empty, or corrupted. */
+  function readDepartures() {
+    try {
+      const raw = localStorage.getItem("tt_admin_departures_v1");
+      if (!raw) { return []; }
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) { return []; }
+      return parsed.filter(function (r) {
+        return r && typeof r.packageId === "string" &&
+               typeof r.date === "string" &&
+               /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
+               typeof r.maxCapacity === "number" && r.maxCapacity > 0 &&
+               !r.isUnavailable;
+      });
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /* Reads confirmed guest counts per (packageId, date) from tt_admin_bookings_v1.
+     Returns a map keyed "packageId|date" → confirmedGuests. */
+  function readConfirmedCounts() {
+    const counts = {};
+    try {
+      const raw = localStorage.getItem("tt_admin_bookings_v1");
+      if (!raw) { return counts; }
+      const bookings = JSON.parse(raw);
+      if (!Array.isArray(bookings)) { return counts; }
+      bookings.forEach(function (booking) {
+        if (booking.bookingStatus !== "Confirmed") { return; }
+        const key = booking.packageId + "|" + booking.travelDate;
+        counts[key] = (counts[key] || 0) + (Number(booking.guests) || 0);
+      });
+    } catch (e) { /* corrupted — return empty map */ }
+    return counts;
+  }
+
+  /* Maps a destination key (e.g. "mondstadt") to the matching package id from app.js.
+     The public booking panel uses the app.js package list (tt_packages in localStorage). */
+  function findPackageId(destinationKey) {
+    try {
+      const raw = localStorage.getItem("tt_packages");
+      const list = raw ? JSON.parse(raw) : null;
+      const packages = Array.isArray(list) ? list : null;
+      if (!packages) { return null; }
+      const pkg = packages.find(function (p) {
+        const nation = String(p.nation || "").toLowerCase();
+        return nation === destinationKey;
+      });
+      return pkg ? String(pkg.id) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* Replaces (or restores) the date field with a <select> of available departure dates
+     for the currently chosen destination.  Called whenever the destination changes or
+     the panel opens.
+     - If no departures are scheduled, shows the plain <input type="date"> as before.
+     - Dates that are full (confirmed ≥ maxCapacity) are shown but marked "(Full)".
+     - Updates state.maxSlotsForDate so the traveller-count stepper can cap the max. */
+  function populateAvailableDates() {
+    const pkgId   = findPackageId(state.key);
+    const departures = pkgId ? readDepartures().filter(function (r) {
+      return r.packageId === pkgId;
+    }) : [];
+
+    const tomorrow = tomorrowISO();
+    const upcoming = departures
+      .filter(function (r) { return r.date >= tomorrow; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+
+    /* Remove any existing date-select we inserted previously. */
+    const existingSelect = byId("bk-date-select");
+    if (existingSelect) { existingSelect.remove(); }
+
+    if (upcoming.length === 0) {
+      /* No departure schedule — show plain date input. */
+      els.date.hidden = false;
+      els.date.min = tomorrow;
+      els.date.value = "";
+      state.maxSlotsForDate = MAX_TRAVELLERS;
+      return;
+    }
+
+    /* Build a <select> to replace the date input. */
+    const confirmed = readConfirmedCounts();
+    const dateSelect = document.createElement("select");
+    dateSelect.id        = "bk-date-select";
+    dateSelect.className = "bk-select";
+    dateSelect.name      = "date";
+    dateSelect.setAttribute("aria-label", "Departure date");
+    dateSelect.required  = true;
+
+    const placeholder = document.createElement("option");
+    placeholder.value    = "";
+    placeholder.textContent = "Select departure date";
+    placeholder.disabled    = true;
+    placeholder.selected    = true;
+    dateSelect.appendChild(placeholder);
+
+    upcoming.forEach(function (r) {
+      const key       = pkgId + "|" + r.date;
+      const booked    = confirmed[key] || 0;
+      const remaining = r.maxCapacity - booked;
+      const full      = remaining <= 0;
+      const opt       = document.createElement("option");
+      opt.value       = r.date;
+      const dateParts = r.date.split("-").map(Number);
+      const dateLabel = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
+        .toLocaleDateString("en-PH", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+      opt.textContent = full
+        ? dateLabel + " (Full)"
+        : dateLabel + " — " + remaining + " slot" + (remaining !== 1 ? "s" : "") + " left";
+      opt.disabled    = full;
+      opt.dataset.remaining = String(remaining);
+      opt.dataset.max = String(r.maxCapacity);
+      dateSelect.appendChild(opt);
+    });
+
+    /* Insert the select immediately before the hidden date input, then hide the input. */
+    els.date.parentNode.insertBefore(dateSelect, els.date);
+    els.date.hidden = true;
+    els.date.value  = "";
+    state.maxSlotsForDate = MAX_TRAVELLERS;
+
+    /* Keep the hidden date input in sync with the select value. */
+    dateSelect.addEventListener("change", function () {
+      els.date.value = dateSelect.value;
+      /* Update the max traveller count to the remaining slots for this date. */
+      const selected = dateSelect.options[dateSelect.selectedIndex];
+      const remaining = parseInt(selected.dataset.remaining, 10);
+      state.maxSlotsForDate = Number.isFinite(remaining) && remaining > 0
+        ? Math.min(remaining, MAX_TRAVELLERS)
+        : MAX_TRAVELLERS;
+      /* Clamp current traveller count to the new maximum. */
+      if (state.travellers > state.maxSlotsForDate) {
+        state.travellers = state.maxSlotsForDate;
+      }
+      updateSummary();
+      /* Re-validate the date field if it was flagged. */
+      if (els.date.getAttribute("aria-invalid") === "true") {
+        setFieldError(els.date, getError(els.date));
+      }
+    });
+  }
+
+  /* Extends getError to handle the hidden date input when a date-select is active.
+     The existing validation already checks els.date.value which we keep in sync. */
+
+  /* Clamps the traveller stepper delta against state.maxSlotsForDate when a
+     departure has limited remaining capacity. */
+  function getSlotsMax() {
+    return (typeof state.maxSlotsForDate === "number" && state.maxSlotsForDate > 0)
+      ? state.maxSlotsForDate
+      : MAX_TRAVELLERS;
   }
 
   /* Wires everything up. */
   function initialize() {
+    /* Extend state with the per-date slot cap. */
+    state.maxSlotsForDate = MAX_TRAVELLERS;
+
     const firstRequested = String(triggers[0].dataset.bookingDestination || "").toLowerCase();
     if (PACKAGES[firstRequested]) {
       state.key = firstRequested;
     }
 
     els.destination.value = state.key;
-    els.date.min = todayISO();
+    els.date.min = tomorrowISO();
     updateSummary();
+    populateAvailableDates();
     setView("form");
 
     triggers.forEach(function (trigger) {
@@ -843,7 +852,30 @@
       });
     });
 
-    overlay.addEventListener("click", handleOverlayClick);
+    overlay.addEventListener("click", function (event) {
+      const stepButton = event.target.closest("[data-bk-step]");
+      if (stepButton) {
+        const step = Number(stepButton.dataset.bkStep);
+        const next = state.travellers + step;
+        const max  = getSlotsMax();
+        if (next >= MIN_TRAVELLERS && next <= max) {
+          state.travellers = next;
+          updateSummary();
+        }
+        return;
+      }
+      if (event.target.closest("[data-bk-cancel], [data-bk-done]")) {
+        closePanel(true);
+      } else if (event.target.closest("[data-bk-close]")) {
+        closePanel(state.view === "done");
+      } else if (event.target.closest("[data-bk-edit]")) {
+        setView("form");
+        els.destination.focus();
+      } else if (event.target.closest("[data-bk-confirm]")) {
+        handleConfirm();
+      }
+    });
+
     els.destination.addEventListener("change", handleDestinationChange);
     form.addEventListener("submit", handleSubmit);
     document.addEventListener("keydown", handleKeyDown);

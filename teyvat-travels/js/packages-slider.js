@@ -1,33 +1,43 @@
-/* Keep package navigation private to this page and out of the global scope. */
+/* Keep package navigation private to this page and out of the global scope.
+   window.TT_initSlider() is exposed so app.js can re-run setup after
+   dynamically replacing the carousel slides from localStorage data. */
 (function () {
   "use strict";
 
-  const carousel = document.querySelector(".home-page .pk-carousel");
-  if (!carousel) {
-    return;
-  }
+  /* ----------------------------------------------------------------
+     State that must survive between calls to setup():
+     the closures for Previous, Next, keyboard, touch, and resize are
+     created once and attached to elements that are never replaced.
+     The track, slides, and dots are replaced by renderPublicSlider(),
+     so those references must be refreshed on every call.
+     ---------------------------------------------------------------- */
 
-  const viewport = carousel.querySelector(".pk-carousel__viewport");
-  const track = carousel.querySelector(".pk-carousel__track");
-  const previousButton = carousel.querySelector(".pk-carousel__control--previous");
-  const nextButton = carousel.querySelector(".pk-carousel__control--next");
-  const dotsContainer = carousel.querySelector(".pk-carousel__dots");
-  const filterButtons = Array.from(carousel.querySelectorAll(".pk-filter-chip"));
-  const sortSelect = carousel.querySelector(".pk-sort");
-  const resultsCount = carousel.querySelector(".pk-results-count");
-  const allSlides = Array.from(track.children);
-  let slides = allSlides.slice();
-  let dots = [];
-  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-  let activeSlide = slides[0];
+  /* Per-carousel mutable state — lives in the outer function scope so
+     the one-time handlers (previous, next, keyboard, resize, touch)
+     can always read the current activeSlide after re-init. */
+  let activeSlide = null;
   let pendingDotIndex = null;
   let isMoving = false;
   let touchStartX = null;
 
+  /* Cached references to elements that are replaced by renderPublicSlider.
+     Refreshed on every setup() call. */
+  let track = null;
+  let slides = [];
+  let dots = [];
+
+  /* Cached references to elements that never change. Set once. */
+  let carousel = null;
+  let viewport = null;
+  let reducedMotionQuery = null;
+
+  /* ----------------------------------------------------------------
+     Helpers — all read from the mutable state above.
+     ---------------------------------------------------------------- */
+
   /* Centers the active slide on desktop and left-aligns it at narrower widths. */
   function positionSlide(slide) {
-    const alignLeft = slides.length > 1 && window.matchMedia("(max-width: 1100px)").matches;
+    const alignLeft = window.matchMedia("(max-width: 1100px)").matches;
     const offset = alignLeft
       ? -slide.offsetLeft
       : (viewport.clientWidth - slide.offsetWidth) / 2 - slide.offsetLeft;
@@ -81,15 +91,13 @@
   /* Updates the active card, dot indicator, and keyboard accessibility for the visible slides. */
   function updateSlideState() {
     const viewportBounds = viewport.getBoundingClientRect();
-    const activeIndex = slides.indexOf(activeSlide);
+    const activeIndex = Number(activeSlide.dataset.slideIndex);
 
     for (let index = 0; index < slides.length; index += 1) {
       const slide = slides[index];
       const bounds = slide.getBoundingClientRect();
       const isVisible = bounds.right > viewportBounds.left && bounds.left < viewportBounds.right;
 
-      slide.dataset.slideIndex = String(index);
-      slide.setAttribute("aria-label", (index + 1) + " of " + slides.length);
       slide.classList.toggle("is-active", slide === activeSlide);
       slide.setAttribute("aria-hidden", String(!isVisible));
       setSlideInert(slide, !isVisible);
@@ -117,7 +125,7 @@
       return;
     }
 
-    const activeIndex = slides.indexOf(activeSlide);
+    const activeIndex = Number(activeSlide.dataset.slideIndex);
     if (activeIndex === pendingDotIndex) {
       pendingDotIndex = null;
       return;
@@ -164,7 +172,7 @@
 
   /* Navigates to the requested dot using the shortest sequence of one-card movements. */
   function navigateToSlide(index) {
-    const activeIndex = slides.indexOf(activeSlide);
+    const activeIndex = Number(activeSlide.dataset.slideIndex);
     pendingDotIndex = index === activeIndex ? null : index;
 
     if (pendingDotIndex !== null && !isMoving) {
@@ -199,79 +207,6 @@
     if (Number.isInteger(index) && index >= 0 && index < slides.length) {
       navigateToSlide(index);
     }
-  }
-
-  /* Updates the visible slides and matching controls after a nation or sort change. */
-  function applyFilters() {
-    const selectedNation = carousel.querySelector('.pk-filter-chip[aria-pressed="true"]').dataset.nation;
-    const sortOrder = sortSelect.value;
-
-    slides = allSlides.filter(function (slide) {
-      return selectedNation === "all" || slide.dataset.nation === selectedNation;
-    });
-
-    if (sortOrder === "price-ascending") {
-      slides.sort(function (first, second) {
-        return Number(first.dataset.price) - Number(second.dataset.price);
-      });
-    } else if (sortOrder === "price-descending") {
-      slides.sort(function (first, second) {
-        return Number(second.dataset.price) - Number(first.dataset.price);
-      });
-    }
-
-    resultsCount.textContent = "Showing " + slides.length + " of " + allSlides.length + " packages";
-    dotsContainer.replaceChildren();
-    dots = slides.map(function (slide, index) {
-      const dot = document.createElement("button");
-      dot.className = "pk-carousel__dot";
-      dot.type = "button";
-      dot.setAttribute("aria-label", "Go to slide " + (index + 1));
-      dot.setAttribute("aria-current", String(index === 0));
-      dot.dataset.slideTo = String(index);
-      dot.addEventListener("click", handleDotClick);
-      dotsContainer.appendChild(dot);
-      return dot;
-    });
-
-    previousButton.hidden = slides.length < 2;
-    nextButton.hidden = slides.length < 2;
-    carousel.querySelector(".pk-carousel__footer").hidden = slides.length < 2;
-
-    for (let index = 0; index < allSlides.length; index += 1) {
-      const isIncluded = slides.indexOf(allSlides[index]) !== -1;
-      allSlides[index].setAttribute("aria-hidden", String(!isIncluded));
-      setSlideInert(allSlides[index], !isIncluded);
-    }
-
-    activeSlide = slides[0];
-    pendingDotIndex = null;
-    isMoving = false;
-    track.style.transition = "none";
-    track.replaceChildren(...slides);
-
-    if (slides.length > 1) {
-      track.insertBefore(track.lastElementChild, track.firstElementChild);
-    }
-
-    positionSlide(activeSlide);
-    track.getBoundingClientRect();
-    track.style.transition = "";
-    updateSlideState();
-  }
-
-  /* Keeps exactly one nation chip pressed and resets navigation to the first result. */
-  function handleFilterClick(event) {
-    for (let index = 0; index < filterButtons.length; index += 1) {
-      filterButtons[index].setAttribute("aria-pressed", String(filterButtons[index] === event.currentTarget));
-    }
-
-    applyFilters();
-  }
-
-  /* Applies the selected price order and resets navigation to the first result. */
-  function handleSortChange() {
-    applyFilters();
   }
 
   /* Maps the left and right arrow keys to carousel navigation while the region has focus. */
@@ -318,25 +253,86 @@
     updateSlideState();
   }
 
-  /* Initializes carousel state and binds the manual navigation controls. */
-  function initialize() {
+  /* ----------------------------------------------------------------
+     initOnce() — binds listeners that must only be attached once:
+     Previous/Next buttons, keyboard, touch, resize, reduced-motion.
+     These elements are never replaced by renderPublicSlider().
+     Guarded by carousel.dataset.sliderBound so repeated setup() calls
+     skip this block entirely.
+     ---------------------------------------------------------------- */
+  function initOnce() {
+    if (carousel.dataset.sliderBound) {
+      return;
+    }
+    carousel.dataset.sliderBound = "1";
+
+    const previousButton = carousel.querySelector(".pk-carousel__control--previous");
+    const nextButton     = carousel.querySelector(".pk-carousel__control--next");
+
     previousButton.addEventListener("click", handlePreviousClick);
     nextButton.addEventListener("click", handleNextClick);
-    track.addEventListener("transitionend", handleTransitionEnd);
     carousel.addEventListener("keydown", handleKeyDown);
     viewport.addEventListener("touchstart", handleTouchStart, { passive: true });
-    viewport.addEventListener("touchend", handleTouchEnd, { passive: true });
+    viewport.addEventListener("touchend",   handleTouchEnd,   { passive: true });
     window.addEventListener("resize", handleResize);
     reducedMotionQuery.addEventListener("change", handleReducedMotionChange);
-
-    for (let index = 0; index < filterButtons.length; index += 1) {
-      filterButtons[index].addEventListener("click", handleFilterClick);
-    }
-
-    sortSelect.addEventListener("change", handleSortChange);
-    applyFilters();
   }
 
-  /* Runs the package carousel after all deferred document markup has been parsed. */
-  initialize();
+  /* ----------------------------------------------------------------
+     setup() — safe to call many times.
+     Re-queries the track, slides, and dots (replaced by renderPublicSlider),
+     resets mutable state, re-binds transitionend and dot clicks on the
+     new nodes, then positions the first slide.
+     Calls initOnce() so the persistent listeners are attached exactly once.
+     ---------------------------------------------------------------- */
+  function setup() {
+    carousel = document.querySelector(".home-page .pk-carousel");
+    if (!carousel) {
+      return;
+    }
+
+    viewport          = carousel.querySelector(".pk-carousel__viewport");
+    track             = carousel.querySelector(".pk-carousel__track");
+    reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    /* Re-query the nodes that renderPublicSlider() replaces. */
+    slides = Array.from(track.children);
+    dots   = Array.from(carousel.querySelectorAll(".pk-carousel__dot"));
+
+    /* Reset per-call state. */
+    activeSlide    = slides[0];
+    pendingDotIndex = null;
+    isMoving       = false;
+    touchStartX    = null;
+
+    /* Bind the one-time persistent listeners (no-op after first call). */
+    initOnce();
+
+    /* Re-bind transitionend to the current track node (innerHTML replacement
+       removes all listeners from child nodes, including the old track). */
+    track.addEventListener("transitionend", handleTransitionEnd);
+
+    /* Re-bind dot clicks to the freshly created dot buttons. */
+    for (let index = 0; index < dots.length; index += 1) {
+      dots[index].addEventListener("click", handleDotClick);
+    }
+
+    /* Initialise position and inert state. */
+    for (let index = 0; index < slides.length; index += 1) {
+      setSlideInert(slides[index], false);
+    }
+
+    if (slides.length > 1) {
+      track.insertBefore(track.lastElementChild, track.firstElementChild);
+    }
+
+    positionSlide(activeSlide);
+    updateSlideState();
+  } // end setup()
+
+  /* Runs the package carousel after all deferred document markup has been parsed.
+     Also exposes window.TT_initSlider so app.js can call it after re-rendering
+     the slider from localStorage data. */
+  setup();
+  window.TT_initSlider = setup;
 })();
