@@ -954,6 +954,22 @@ html {
   transform: scaleX(1);
 }
 
+.site-nav__link--auth {
+  padding: 9px 18px;
+  border: 1px solid rgba(130, 215, 189, 0.55);
+  border-radius: 4px;
+  color: #fff;
+}
+
+.site-nav__link--auth::after {
+  display: none;
+}
+
+.site-nav__link--auth:hover {
+  border-color: rgba(130, 215, 189, 0.9);
+  background: rgba(130, 215, 189, 0.08);
+}
+
 /* Chevron icon inside the trigger link */
 .site-nav__chevron {
   flex-shrink: 0;
@@ -1543,6 +1559,12 @@ body.nation-page .site-footer .footer-bottom {
     padding: 12px 0;
     font-size: 0.9375rem;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .site-nav__link--auth {
+    align-self: flex-start;
+    margin-top: 8px;
+    padding: 10px 16px;
   }
 
   /* Remove bottom border from last visible item */
