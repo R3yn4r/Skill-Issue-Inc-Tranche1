@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -9,11 +9,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css">
-  <link rel="stylesheet" href="../css/home-extra.css">
-  <link rel="stylesheet" href="../css/packages.css">
-  <link rel="stylesheet" href="../css/contact.css">
-  <link rel="stylesheet" href="../css/layout-align.css">
+  <link rel="stylesheet" href="../../css/style.css">
+  <link rel="stylesheet" href="../../css/home-extra.css">
+  <link rel="stylesheet" href="../../css/packages.css">
+  <link rel="stylesheet" href="../../css/contact.css">
+  <link rel="stylesheet" href="../../css/layout-align.css">
 </head>
 <body class="home-page" id="top">
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -27,7 +27,7 @@
       </label>
 
       <a class="site-brand" href="index.html" aria-label="Skill Issue Inc. home">
-        <img class="site-brand__logo" src="../assets/img/skill-issue-logo.svg" alt="">
+        <img class="site-brand__logo" src="../../assets/img/skill-issue-logo.svg" alt="">
       </a>
 
       <nav class="site-nav" aria-label="Main navigation">
@@ -118,6 +118,7 @@
         <a class="site-nav__link" href="#who-we-are">About Us</a>
         <a class="site-nav__link" href="#faq">FAQ</a>
         <a class="site-nav__link" href="#contact">Contact</a>
+        <a class="site-nav__link site-nav__link--auth" href="../signin.html">Sign in</a>
 
       </nav>
     </div>
@@ -126,8 +127,8 @@
   <main id="main-content" class="hx-main">
     <!-- Company profile hero -->
     <section class="hero hx-hero" aria-labelledby="hero-title">
-      <video class="hero__video" autoplay muted loop playsinline poster="assets/img/mondstadt.webp" aria-hidden="true">
-        <source src="../images/liyue/Liyue%20Lantern.mp4" type="video/mp4">
+      <video class="hero__video" autoplay muted loop playsinline poster="../../assets/img/mondstadt.webp" aria-hidden="true">
+        <source src="../../images/liyue/Liyue%20Lantern.mp4" type="video/mp4">
       </video>
       <div class="hero__veil" aria-hidden="true"></div>
       <div class="hero__sparkles" aria-hidden="true">
@@ -160,67 +161,48 @@
           <p class="hx-section-intro">Explore our guide collections and build a route that fits the way you travel.</p>
         </header>
         <div class="pk-carousel" role="region" aria-roledescription="carousel" aria-label="Seven nation tour packages" tabindex="0">
-          <div class="pk-filters">
-            <div class="pk-filter-group" role="group" aria-label="Filter packages by nation">
-              <button class="pk-filter-chip" type="button" data-nation="all" aria-pressed="true">All</button>
-              <button class="pk-filter-chip" type="button" data-nation="Mondstadt" aria-pressed="false">Mondstadt</button>
-              <button class="pk-filter-chip" type="button" data-nation="Liyue" aria-pressed="false">Liyue</button>
-              <button class="pk-filter-chip" type="button" data-nation="Inazuma" aria-pressed="false">Inazuma</button>
-              <button class="pk-filter-chip" type="button" data-nation="Sumeru" aria-pressed="false">Sumeru</button>
-              <button class="pk-filter-chip" type="button" data-nation="Fontaine" aria-pressed="false">Fontaine</button>
-              <button class="pk-filter-chip" type="button" data-nation="Natlan" aria-pressed="false">Natlan</button>
-              <button class="pk-filter-chip" type="button" data-nation="Snezhnaya" aria-pressed="false">Snezhnaya</button>
-            </div>
-            <label class="pk-sort-label" for="pk-sort">Sort by
-              <select class="pk-sort" id="pk-sort">
-                <option value="default">Default</option>
-                <option value="price-ascending">Price low to high</option>
-                <option value="price-descending">Price high to low</option>
-              </select>
-            </label>
-            <p class="pk-results-count" aria-live="polite">Showing 7 of 7 packages</p>
-          </div>
           <div class="pk-carousel__viewport">
             <div class="pk-carousel__track" aria-live="polite">
-              <div class="pk-carousel__slide is-active" role="group" aria-roledescription="slide" aria-label="1 of 7" data-slide-index="0" data-nation="Mondstadt" data-price="12500">
+              <div class="pk-carousel__slide is-active" role="group" aria-roledescription="slide" aria-label="1 of 7" data-slide-index="0">
                 <article class="pk-card pk-card--featured" style="--accent: #82d7bd;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="mondstadt.html"><img class="pk-card__image" src="../assets/img/mondstadt.webp" alt="The green highlands and clear blue skies of Mondstadt" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="mondstadt.html"><img class="pk-card__image" src="../../assets/img/mondstadt.webp" alt="The green highlands and clear blue skies of Mondstadt" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">01</span>
               <span class="pk-card__badge">Most popular</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="mondstadt.html">Mondstadt</a>
                 <h3 class="pk-title">The City of Freedom Expedition</h3>
-                <p class="pk-card__price">From ₱12,500 per person</p>
+                <p class="pk-card__price">From â‚±12,500 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
               <p class="pk-description">Experience the romantic charm of windmills, rolling green hills, and historic stone architecture. Perfect for travelers looking for a relaxing nature getaway.</p>
               <ul class="pk-stops" aria-label="Featured stops">
-                <li>Cider Lake</li><li>Windrise</li><li>The Grand Cathedral of Mondstadt</li>
+                <li>Cider Lake</li><li>Windrise</li><li>the grand Cathedral of Mondstadt</li>
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">3 Days / 2 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱12,500 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±12,500 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="mondstadt.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="mondstadt.html">Explore Mondstadt <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="2 of 7" data-slide-index="1" data-nation="Liyue" data-price="15000">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="2 of 7" data-slide-index="1">
                 <article class="pk-card" style="--accent: #e7bd69;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="liyue.html"><img class="pk-card__image" src="../assets/img/liyue.jpeg" alt="Warm sunset over the rocky peaks and valleys of Liyue" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="liyue.html"><img class="pk-card__image" src="../../assets/img/liyue.jpeg" alt="Warm sunset over the rocky peaks and valleys of Liyue" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">02</span>
               <span class="pk-card__badge">Harbor &amp; heritage</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="liyue.html">Liyue</a>
                 <h3 class="pk-title">The Harbor of Stone and Commerce</h3>
-                <p class="pk-card__price">From ₱15,000 per person</p>
+                <p class="pk-card__price">From â‚±15,000 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -230,25 +212,26 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">4 Days / 3 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱15,000 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±15,000 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="liyue.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="liyue.html">Explore Liyue <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="3 of 7" data-slide-index="2" data-nation="Inazuma" data-price="18000">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="3 of 7" data-slide-index="2">
                 <article class="pk-card" style="--accent: #c59bed;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="inazuma.html"><img class="pk-card__image" src="../assets/img/inazuma.webp" alt="Inazuma's island architecture framed by glowing cherry blossoms" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="inazuma.html"><img class="pk-card__image" src="../../assets/img/inazuma.webp" alt="Inazuma's island architecture framed by glowing cherry blossoms" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">03</span>
               <span class="pk-card__badge">Island escape</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="inazuma.html">Inazuma</a>
                 <h3 class="pk-title">The Realm of Eternal Thunder</h3>
-                <p class="pk-card__price">From ₱18,000 per person</p>
+                <p class="pk-card__price">From â‚±18,000 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -258,25 +241,26 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">4 Days / 3 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱18,000 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±18,000 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="inazuma.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="inazuma.html">Explore Inazuma <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="4 of 7" data-slide-index="3" data-nation="Sumeru" data-price="14000">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="4 of 7" data-slide-index="3">
                 <article class="pk-card" style="--accent: #a6d46c;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="sumeru.html"><img class="pk-card__image" src="../assets/img/sumeru.webp" alt="A great tree rises above Sumeru's green hills and waterfalls" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="sumeru.html"><img class="pk-card__image" src="../../assets/img/sumeru.webp" alt="A great tree rises above Sumeru's green hills and waterfalls" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">04</span>
               <span class="pk-card__badge">Rainforest retreat</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="sumeru.html">Sumeru</a>
                 <h3 class="pk-title">The City of Wisdom &amp; Rainforest Retreat</h3>
-                <p class="pk-card__price">From ₱14,000 per person</p>
+                <p class="pk-card__price">From â‚±14,000 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -286,25 +270,26 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">3 Days / 3 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱14,000 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±14,000 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="sumeru.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="sumeru.html">Explore Sumeru <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="5 of 7" data-slide-index="4" data-nation="Fontaine" data-price="20000">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="5 of 7" data-slide-index="4">
                 <article class="pk-card" style="--accent: #7ed9e7;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="fontaine.html"><img class="pk-card__image" src="../assets/img/fontaine.webp" alt="The luminous towers and blue waters of Fontaine" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="fontaine.html"><img class="pk-card__image" src="../../assets/img/fontaine.webp" alt="The luminous towers and blue waters of Fontaine" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">05</span>
               <span class="pk-card__badge">Arts &amp; innovation</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="fontaine.html">Fontaine</a>
                 <h3 class="pk-title">The Capital of Justice, Steam, and Aquanics</h3>
-                <p class="pk-card__price">From ₱20,000 per person</p>
+                <p class="pk-card__price">From â‚±20,000 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -314,25 +299,26 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">5 Days / 4 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱20,000 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±20,000 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="fontaine.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="fontaine.html">Explore Fontaine <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="6 of 7" data-slide-index="5" data-nation="Natlan" data-price="16500">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="6 of 7" data-slide-index="5">
                 <article class="pk-card" style="--accent: #ff936d;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="natlan.html"><img class="pk-card__image" src="../assets/img/natlan.webp" alt="Natlan's sunlit volcanic plains and distant mesas" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="natlan.html"><img class="pk-card__image" src="../../assets/img/natlan.webp" alt="Natlan's sunlit volcanic plains and distant mesas" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">06</span>
               <span class="pk-card__badge">Volcanic adventure</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="natlan.html">Natlan</a>
                 <h3 class="pk-title">The Land of Ash, Hot Springs, and Valor</h3>
-                <p class="pk-card__price">From ₱16,500 per person</p>
+                <p class="pk-card__price">From â‚±16,500 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -342,25 +328,26 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">4 Days / 3 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱16,500 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±16,500 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="natlan.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="natlan.html">Explore Natlan <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
               </div>
-              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="7 of 7" data-slide-index="6" data-nation="Snezhnaya" data-price="22000">
+              <div class="pk-carousel__slide" role="group" aria-roledescription="slide" aria-label="7 of 7" data-slide-index="6">
                 <article class="pk-card" style="--accent: #a6ddf3;">
             <div class="pk-card__visual">
-              <a class="pk-card__image-link" href="snezhnaya.html"><img class="pk-card__image" src="../assets/img/snezhnaya.webp" alt="A frozen Snezhnaya skyline beneath a deep blue, starry sky" loading="lazy" width="1600" height="900"></a>
+              <a class="pk-card__image-link" href="snezhnaya.html"><img class="pk-card__image" src="../../assets/img/snezhnaya.webp" alt="A frozen Snezhnaya skyline beneath a deep blue, starry sky" loading="lazy" width="1600" height="900"></a>
               <span class="pk-card__shade" aria-hidden="true"></span>
               <span class="pk-card__index" aria-hidden="true">07</span>
               <span class="pk-card__badge">Winter expedition</span>
               <div class="pk-card__overlay">
                 <a class="pk-region" href="snezhnaya.html">Snezhnaya</a>
                 <h3 class="pk-title">The Eternal White Tundra</h3>
-                <p class="pk-card__price">From ₱22,000 per person</p>
+                <p class="pk-card__price">From â‚±22,000 per person</p>
               </div>
             </div>
             <div class="pk-card__body">
@@ -370,10 +357,11 @@
               </ul>
               <div class="pk-meta">
                 <div class="pk-stat"><p class="pk-stat-label">Duration</p><p class="pk-stat-value">5 Days / 4 Nights</p></div>
-                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From ₱22,000 per person</p></div>
+                <div class="pk-stat"><p class="pk-stat-label">Starting price</p><p class="pk-stat-value">From â‚±22,000 per person</p></div>
               </div>
               <div class="pk-card__actions">
-                <a class="pk-link" href="snezhnaya.html">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-link" href="#contact">View details <span aria-hidden="true">&#8594;</span></a>
+                <a class="pk-explore-link" href="snezhnaya.html">Explore Snezhnaya <span aria-hidden="true">&#8594;</span></a>
               </div>
             </div>
                 </article>
@@ -383,7 +371,14 @@
             <button class="pk-carousel__control pk-carousel__control--next" type="button" aria-label="Next slide">&#8594;</button>
           </div>
           <div class="pk-carousel__footer">
-            <div class="pk-carousel__dots" role="group" aria-label="Choose a package slide"></div>
+            <div class="pk-carousel__dots" role="group" aria-label="Choose a package slide">
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 1" aria-current="true" data-slide-to="0"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 2" aria-current="false" data-slide-to="1"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 3" aria-current="false" data-slide-to="2"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 4" aria-current="false" data-slide-to="3"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 5" aria-current="false" data-slide-to="4"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 6" aria-current="false" data-slide-to="5"></button>
+              <button class="pk-carousel__dot" type="button" aria-label="Go to slide 7" aria-current="false" data-slide-to="6"></button>
             </div>
           </div>
         </div>
@@ -431,7 +426,7 @@
           <p class="hx-body-copy">Skill Issue Inc. is the team behind Teyvat Travels, a travel agency for explorers who want to travel across the seven nations of Teyvat. We are the researchers, writers, designers, and developers who turn a vast world into clear, well-planned journeys. Behind every destination guide, itinerary, and travel tip is a group of specialists who study each region in depth, map out the best routes, and keep every page accurate and up to date, so travelers can fully experience the joy of adventure with ease.</p>
         </div>
         <div class="hx-company-mark">
-          <img class="hx-company-mark__logo" src="../assets/img/skill-issue-logo.svg" alt="Skill Issue Inc.">
+          <img class="hx-company-mark__logo" src="../../assets/img/skill-issue-logo.svg" alt="Skill Issue Inc.">
         </div>
       </div>
     </section>
@@ -440,7 +435,7 @@
     <section class="hx-section hx-director" aria-labelledby="hx-director-title">
       <div class="hx-container hx-director-layout">
         <figure class="hx-director-portrait">
-          <img src="../assets/img/director.jpg" alt="Charles Paule, Managing Director" loading="lazy" width="800" height="800">
+          <img src="../../assets/img/director.jpg" alt="Charles Paule, Managing Director" loading="lazy" width="800" height="800">
         </figure>
         <div class="hx-director-copy">
           <p class="hx-eyebrow">Leadership</p>
@@ -506,70 +501,25 @@
     <section class="hx-section hx-contact" id="contact" aria-labelledby="hx-contact-title">
       <div class="hx-container ct-layout">
 
-        <!-- Inquiry form sits beside the existing contact details card. -->
-        <div class="ct-inquiry-column">
-          <div class="ct-copy">
-            <p class="hx-eyebrow ct-eyebrow">Contact</p>
-            <h2 class="hx-section-title ct-heading" id="hx-contact-title">Plan the next chapter</h2>
-            <div class="ct-heading-bar" aria-hidden="true"></div>
-            <p class="hx-body-copy ct-intro">Questions or ideas for the guide? Reach the team at:</p>
-            <a class="ct-cta-btn" href="mailto:skillissueinc@gmail.com">Email us</a>
-            <p class="ct-cta-note">We usually reply within a few days.</p>
-          </div>
-
-          <form class="ct-inquiry-form" id="ct-inquiry-form" aria-labelledby="ct-inquiry-title" novalidate>
-            <h3 class="ct-inquiry-title" id="ct-inquiry-title">Send an inquiry</h3>
-            <div class="ct-form-field">
-              <label class="ct-form-label" for="ct-inquiry-name">Full name <span aria-hidden="true">*</span></label>
-              <input class="ct-form-control" id="ct-inquiry-name" name="full_name" type="text" required minlength="2" autocomplete="name" aria-describedby="ct-inquiry-name-error">
-              <p class="ct-field-error" id="ct-inquiry-name-error" aria-live="polite" hidden></p>
-            </div>
-            <div class="ct-form-field">
-              <label class="ct-form-label" for="ct-inquiry-email">Email <span aria-hidden="true">*</span></label>
-              <input class="ct-form-control" id="ct-inquiry-email" name="email" type="email" required autocomplete="email" aria-describedby="ct-inquiry-email-error">
-              <p class="ct-field-error" id="ct-inquiry-email-error" aria-live="polite" hidden></p>
-            </div>
-            <div class="ct-form-field">
-              <label class="ct-form-label" for="ct-inquiry-phone">Contact number <span aria-hidden="true">*</span></label>
-              <input class="ct-form-control" id="ct-inquiry-phone" name="contact_number" type="tel" required inputmode="tel" autocomplete="tel" placeholder="09XXXXXXXXX or +639XXXXXXXXX" aria-describedby="ct-inquiry-phone-error">
-              <p class="ct-field-error" id="ct-inquiry-phone-error" aria-live="polite" hidden></p>
-            </div>
-            <div class="ct-form-field">
-              <label class="ct-form-label" for="ct-inquiry-package">Package of interest <span class="ct-form-optional">(optional)</span></label>
-              <select class="ct-form-control ct-form-select" id="ct-inquiry-package" name="package_code">
-                <option value="">Select a package</option>
-                <option value="MOND-01">Mondstadt — The City of Freedom Expedition</option>
-                <option value="LIYU-02">Liyue — The Harbor of Stone and Commerce</option>
-                <option value="INAZ-03">Inazuma — The Realm of Eternal Thunder</option>
-                <option value="SUME-04">Sumeru — The City of Wisdom &amp; Rainforest Retreat</option>
-                <option value="FONT-05">Fontaine — The Capital of Justice, Steam, and Aquanics</option>
-                <option value="NATL-06">Natlan — The Land of Ash, Hot Springs, and Valor</option>
-                <option value="SNEZ-07">Snezhnaya — The Eternal White Tundra</option>
-              </select>
-            </div>
-            <div class="ct-form-field">
-              <label class="ct-form-label" for="ct-inquiry-message">Message <span aria-hidden="true">*</span></label>
-              <textarea class="ct-form-control ct-form-textarea" id="ct-inquiry-message" name="message" required minlength="10" maxlength="500" aria-describedby="ct-inquiry-message-count ct-inquiry-message-error"></textarea>
-              <div class="ct-message-meta">
-                <p class="ct-field-error" id="ct-inquiry-message-error" aria-live="polite" hidden></p>
-                <p class="ct-character-count" id="ct-inquiry-message-count" aria-live="polite">0 / 500 characters</p>
-              </div>
-            </div>
-            <button class="ct-inquiry-submit" type="submit">Submit inquiry</button>
-            <p class="ct-inquiry-privacy">Fan-made project: your message is not sent anywhere.</p>
-            <p class="ct-inquiry-status" id="ct-inquiry-status" role="status" aria-live="polite" hidden></p>
-          </form>
+        <!-- Left: copy + CTA -->
+        <div class="ct-copy">
+          <p class="hx-eyebrow ct-eyebrow">Contact</p>
+          <h2 class="hx-section-title ct-heading" id="hx-contact-title">Plan the next chapter</h2>
+          <div class="ct-heading-bar" aria-hidden="true"></div>
+          <p class="hx-body-copy ct-intro">Questions or ideas for the guide? Reach the team at:</p>
+          <a class="ct-cta-btn" href="mailto:skillissueinc@gmail.com">Email us</a>
+          <p class="ct-cta-note">We usually reply within a few days.</p>
         </div>
 
         <!-- Right: contact details card -->
-        <!-- Office hours are a placeholder — replace with your office schedule. -->
+        <!-- Office hours are a placeholder â€” replace with your office schedule. -->
         <aside class="hx-panel ct-card" aria-label="Contact details">
           <div class="ct-card-accent" aria-hidden="true"></div>
           <h3 class="ct-card-title">Contact details</h3>
           <dl class="ct-details">
 
             <div class="ct-item">
-              <div class="ct-icon" aria-hidden="true">✉️</div>
+              <div class="ct-icon" aria-hidden="true">âœ‰ï¸</div>
               <div class="ct-item-body">
                 <dt class="ct-label">Email</dt>
                 <dd class="ct-value">
@@ -581,7 +531,7 @@
             <div class="ct-divider" aria-hidden="true"></div>
 
             <div class="ct-item">
-              <div class="ct-icon" aria-hidden="true">📞</div>
+              <div class="ct-icon" aria-hidden="true">ðŸ“ž</div>
               <div class="ct-item-body">
                 <dt class="ct-label">Phone</dt>
                 <dd class="ct-value">02-2546579</dd>
@@ -591,7 +541,7 @@
             <div class="ct-divider" aria-hidden="true"></div>
 
             <div class="ct-item">
-              <div class="ct-icon" aria-hidden="true">📍</div>
+              <div class="ct-icon" aria-hidden="true">ðŸ“</div>
               <div class="ct-item-body">
                 <dt class="ct-label">Location</dt>
                 <dd class="ct-value">Polytechnic University of the Philippines Sta. Maria Bulacan</dd>
@@ -601,7 +551,7 @@
             <div class="ct-divider" aria-hidden="true"></div>
 
             <div class="ct-item">
-              <div class="ct-icon" aria-hidden="true">🕘</div>
+              <div class="ct-icon" aria-hidden="true">ðŸ•˜</div>
               <div class="ct-item-body">
                 <dt class="ct-label">Office Hours</dt>
                 <dd class="ct-value">Monday-Friday, 8:30 AM to 5:30 PM</dd>
@@ -621,7 +571,7 @@
       <!-- Brand column -->
       <div class="footer-col footer-col--brand">
         <a class="site-brand site-brand--footer" href="index.html" aria-label="Skill Issue Inc. home">
-          <img class="site-brand__logo" src="../assets/img/skill-issue-logo.svg" alt="Skill Issue Inc.">
+          <img class="site-brand__logo" src="../../assets/img/skill-issue-logo.svg" alt="Skill Issue Inc.">
         </a>
         <p class="site-footer__blurb">Unofficial fan travel guides for the seven nations of Teyvat.</p>
         <p class="footer-col__copy">&copy; 2026 Skill Issue Inc.</p>
@@ -665,8 +615,7 @@
       <a class="footer-back-top" href="#top">Back to top &#8593;</a>
     </div>
   </footer>
-  <script src="../js/packages-slider.js" defer></script>
-  <script src="../js/main.js" defer></script>
-  <script src="../js/inquiry-form.js" defer></script>
+  <script src="../../js/packages-slider.js" defer></script>
+  <script src="../../js/main.js" defer></script>
 </body>
 </html>
