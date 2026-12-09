@@ -1,11 +1,9 @@
-/* Tour packages page (admin-packages.html): lists the catalog and filters it by search text,
-   nation and status. Every row links to the Edit package page. */
+/* Tour packages page (admin-packages.php): lists and filters packages loaded from the API. */
 (function () {
   "use strict";
 
   const data = window.TTAdmin.data;
   const el = window.TTAdmin.ui.el;
-
   const body = document.getElementById("pk-body");
   const searchInput = document.getElementById("pk-search");
   const nationSelect = document.getElementById("pk-nation");
@@ -14,11 +12,11 @@
   const footNote = document.getElementById("pk-foot");
   const emptyBox = document.getElementById("pk-empty");
   const table = document.getElementById("pk-table");
+  const packages = [];
+
   if (!body || !searchInput || !nationSelect || !statusSelect) {
     return;
   }
-
-  const packages = data.getPackages();
 
   /* Fills the nation filter with the seven nations after "All nations". */
   function fillNations() {
@@ -29,7 +27,7 @@
     });
   }
 
-  /* Returns the packages that match the three filters. */
+  /* Returns packages that match the search, nation, and status filters. */
   function getVisible() {
     const text = searchInput.value.trim().toLowerCase();
     const nation = nationSelect.value;
@@ -38,26 +36,25 @@
     return packages.filter(function (pkg) {
       const matchesText = !text ||
         (pkg.package_name + " " + pkg.package_code).toLowerCase().indexOf(text) !== -1;
-      const matchesNation = nation === "all" || pkg.nation === nation;
-      const matchesStatus = status === "all" || pkg.status === status;
-      return matchesText && matchesNation && matchesStatus;
+      return matchesText && (nation === "all" || pkg.nation === nation) &&
+        (status === "all" || pkg.status === status);
     });
   }
 
-  /* Builds one table row. All values are set with textContent. */
+  /* Builds a safe table row for one package and links to its edit form. */
   function buildRow(pkg) {
     const row = document.createElement("tr");
-    const editUrl = "admin-package-edit.html?code=" + encodeURIComponent(pkg.package_code);
-
+    const editUrl = "admin-package-edit.php?code=" + encodeURIComponent(pkg.package_code);
     const first = el("td", "ad-td-main");
     const wrap = el("div", "ad-pkg");
     const image = el("img", "ad-pkg__thumb");
-    image.src = data.IMAGES[pkg.nation] || "";
+    image.src = window.TTPackagesApi.resolveAsset(pkg.image);
     image.alt = "";
     image.width = 56;
     image.height = 38;
     image.loading = "lazy";
     wrap.appendChild(image);
+
     const names = el("div");
     names.style.minWidth = "0";
     const nameLink = el("a", "ad-pkg__name", pkg.package_name);
@@ -102,19 +99,16 @@
     link.appendChild(document.createTextNode("Edit"));
     action.appendChild(link);
     row.appendChild(action);
-
     return row;
   }
 
-  /* Redraws the table, the count and the footer note. */
+  /* Redraws the catalog table, count, and active package summary. */
   function render() {
     const visible = getVisible();
-
     body.textContent = "";
     visible.forEach(function (pkg) {
       body.appendChild(buildRow(pkg));
     });
-
     table.hidden = visible.length === 0;
     emptyBox.hidden = visible.length !== 0;
     countLabel.textContent = visible.length + (visible.length === 1 ? " package" : " packages");
@@ -127,12 +121,28 @@
     })).size;
     footNote.textContent = active.length + " active " + (active.length === 1 ? "package" : "packages") +
       " · " + (nationsCovered === 7 ? "All seven nations covered" : nationsCovered + " of 7 nations covered") +
-      " · Capacity values are demo settings";
+      " · Capacity values are managed per departure";
+  }
+
+  /* Loads the admin catalog from the server and reports API failures in the page toast. */
+  async function loadPackages() {
+    try {
+      const rows = await window.TTPackagesApi.list(true);
+      rows.forEach(function (pkg) {
+        packages.push(pkg);
+      });
+      render();
+    } catch (error) {
+      table.hidden = true;
+      emptyBox.hidden = false;
+      emptyBox.textContent = error.message || "Packages could not be loaded.";
+      window.TTAdmin.ui.toast(error.message || "Packages could not be loaded.", true);
+    }
   }
 
   fillNations();
   searchInput.addEventListener("input", render);
   nationSelect.addEventListener("change", render);
   statusSelect.addEventListener("change", render);
-  render();
+  loadPackages();
 })();

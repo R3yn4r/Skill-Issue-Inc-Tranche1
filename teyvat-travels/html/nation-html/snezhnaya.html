@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../../css/style.css">
   <link rel="stylesheet" href="../../css/packages.css">
-  <link rel="stylesheet" href="../../css/layout-align.css">
+  <link rel="stylesheet" href="../../css/layout-align.css"><link rel="stylesheet" href="../../css/customer.css">
   <link rel="stylesheet" href="../../css/booking.css">
 </head>
 <body class="nation-page" id="top">
@@ -24,14 +24,14 @@
       <label class="menu-button" for="menu-toggle" aria-hidden="true">
         <span></span><span></span><span></span>
       </label>
-      <a class="site-brand" href="index.html" aria-label="Skill Issue Inc. home">
+      <a class="site-brand" href="../../index.html" aria-label="Skill Issue Inc. home">
         <img class="site-brand__logo" src="../../assets/img/skill-issue-logo.svg" alt="">
       </a>
       <nav class="site-nav" aria-label="Main navigation">
-        <a class="site-nav__link" href="index.html">Home</a>
-        <a class="site-nav__link" href="index.html#packages">Packages</a>
+        <a class="site-nav__link" href="../../index.html">Home</a>
+        <a class="site-nav__link" href="../../index.html#packages">Packages</a>
         <div class="site-nav__dropdown">
-          <a class="site-nav__link site-nav__link--has-dropdown is-active" href="index.html#nations"
+          <a class="site-nav__link site-nav__link--has-dropdown is-active" href="../../index.html#nations"
              aria-haspopup="true" aria-current="page">
             Destinations
             <svg class="site-nav__chevron" aria-hidden="true" width="10" height="6" viewBox="0 0 10 6" fill="none">
@@ -65,9 +65,10 @@
             </ul>
           </details>
         </div>
-        <a class="site-nav__link" href="index.html#who-we-are">About Us</a>
-        <a class="site-nav__link" href="index.html#faq">FAQ</a>
-        <a class="site-nav__link" href="index.html#contact">Contact</a>
+        <a class="site-nav__link" href="../../index.html#who-we-are">About Us</a>
+        <a class="site-nav__link" href="../../index.html#faq">FAQ</a>
+        <a class="site-nav__link" href="../../index.html#contact">Contact</a>
+        <a class="site-nav__link site-nav__link--auth" href="../customer-signin.html">Sign in</a>
       </nav>
     </div>
   </header>
@@ -358,7 +359,7 @@
         <a class="nation-next__link" href="mondstadt.html">
           Explore Mondstadt <span aria-hidden="true">&#8594;</span>
         </a>
-        <a class="nation-next__back" href="index.html#nations">&#8592; Back to all nations</a>
+        <a class="nation-next__back" href="../../index.html#nations">&#8592; Back to all nations</a>
       </div>
     </section>
     <!-- / NEXT NATION -->
@@ -392,7 +393,7 @@
   <footer class="site-footer">
     <div class="footer-grid">
       <div class="footer-col footer-col--brand">
-        <a class="site-brand site-brand--footer" href="index.html" aria-label="Skill Issue Inc. home">
+        <a class="site-brand site-brand--footer" href="../../index.html" aria-label="Skill Issue Inc. home">
           <img class="site-brand__logo" src="../../assets/img/skill-issue-logo.svg" alt="Skill Issue Inc.">
         </a>
         <p class="site-footer__blurb">Unofficial fan travel guides for the seven nations of Teyvat.</p>
@@ -416,12 +417,12 @@
         <span class="footer-col__title" id="footer-quick-label-snezhnaya">Quick Links</span>
         <nav aria-labelledby="footer-quick-label-snezhnaya">
           <ul class="footer-col__links footer-col__links--two-col">
-            <li><a href="index.html">Home</a></li>
-            <li><a href="index.html#packages">Packages</a></li>
-            <li><a href="index.html#nations">Destinations</a></li>
-            <li><a href="index.html#who-we-are">About Us</a></li>
-            <li><a href="index.html#faq">FAQ</a></li>
-            <li><a href="index.html#contact">Contact</a></li>
+            <li><a href="../../index.html">Home</a></li>
+            <li><a href="../../index.html#packages">Packages</a></li>
+            <li><a href="../../index.html#nations">Destinations</a></li>
+            <li><a href="../../index.html#who-we-are">About Us</a></li>
+            <li><a href="../../index.html#faq">FAQ</a></li>
+            <li><a href="../../index.html#contact">Contact</a></li>
           </ul>
         </nav>
       </div>
@@ -434,6 +435,8 @@
   <!-- / FOOTER -->
 
   <script src="../../js/main.js" defer></script>
+  <script src="../../js/customer-ui.js" defer></script>
+  <script src="../../js/packages-api.js" defer></script>
   <script src="../../js/booking.js" defer></script>
 </body>
 </html>

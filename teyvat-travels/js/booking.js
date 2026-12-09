@@ -1,5 +1,5 @@
-/* Booking panel for the nation pages. It builds one dialog, fills it from the package data below,
-   and keeps everything in the browser: nothing is sent, saved, or charged. */
+/* Booking panel for the nation pages. Package details and departure availability come from the API;
+   this phase still keeps the booking itself as a non-persisted concept. */
 (function () {
   "use strict";
 
@@ -14,86 +14,7 @@
   const CLOSE_DELAY = 220;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  /* Package data mirrors the cards on index.html. Update prices and durations in both places. */
-  const PACKAGES = {
-    mondstadt: {
-      name: "Mondstadt",
-      accent: "#82d7bd",
-      image: "assets/img/mondstadt.webp",
-      imageAlt: "The green highlands and clear blue skies of Mondstadt",
-      title: "The City of Freedom Expedition",
-      duration: "3 Days / 2 Nights",
-      price: 12500,
-      description: "Experience the romantic charm of windmills, rolling green hills, and historic stone architecture. Perfect for travelers looking for a relaxing nature getaway.",
-      stops: ["Cider Lake", "Windrise", "The Grand Cathedral of Mondstadt"]
-    },
-    liyue: {
-      name: "Liyue",
-      accent: "#e7bd69",
-      image: "assets/img/liyue.jpeg",
-      imageAlt: "Warm sunset over the rocky peaks and valleys of Liyue",
-      title: "The Harbor of Stone and Commerce",
-      duration: "4 Days / 3 Nights",
-      price: 15000,
-      description: "A bustling port city tour blending breathtaking mountain ranges, ancient folklore, and world-class culinary adventures.",
-      stops: ["Liyue Harbor", "Mt. Aocang", "Wangshu Inn"]
-    },
-    inazuma: {
-      name: "Inazuma",
-      accent: "#c59bed",
-      image: "assets/img/inazuma.webp",
-      imageAlt: "Inazuma's island architecture framed by glowing cherry blossoms",
-      title: "The Realm of Eternal Thunder",
-      duration: "4 Days / 3 Nights",
-      price: 18000,
-      description: "Discover a culturally rich archipelago featuring striking purple foliage, traditional shrines, and serene coastal views.",
-      stops: ["Narukami Island Grand Shrine", "Ritou Trading Port", "Tenshukaku"]
-    },
-    sumeru: {
-      name: "Sumeru",
-      accent: "#a6d46c",
-      image: "assets/img/sumeru.webp",
-      imageAlt: "A great tree rises above Sumeru's green hills and waterfalls",
-      title: "The City of Wisdom & Rainforest Retreat",
-      duration: "3 Days / 3 Nights",
-      price: 14000,
-      description: "A dual-environment journey taking you from the majestic halls of learning to the dense, mystical canopies of the rainforest.",
-      stops: ["Sumeru City Academy", "Gandharva Ville", "Caravan Ribat"]
-    },
-    fontaine: {
-      name: "Fontaine",
-      accent: "#7ed9e7",
-      image: "assets/img/fontaine.webp",
-      imageAlt: "The luminous towers and blue waters of Fontaine",
-      title: "The Capital of Justice, Steam, and Aquanics",
-      duration: "5 Days / 4 Nights",
-      price: 20000,
-      description: "Step into a picturesque hub of art, fashion, and advanced clockwork engineering surrounded by pristine waters.",
-      stops: ["Court of Fontaine", "Opera Epiclese", "Lucine Fountain"]
-    },
-    natlan: {
-      name: "Natlan",
-      accent: "#ff936d",
-      image: "assets/img/natlan.webp",
-      imageAlt: "Natlan's sunlit volcanic plains and distant mesas",
-      title: "The Land of Ash, Hot Springs, and Valor",
-      duration: "4 Days / 3 Nights",
-      price: 16500,
-      description: "An energetic adventure featuring dramatic volcanic landscapes, therapeutic thermal springs, and vibrant tribal festivals.",
-      stops: ["Tepecac Stadium", "Children of the Echoes Canyon", "People of the Springs basin"]
-    },
-    snezhnaya: {
-      name: "Snezhnaya",
-      accent: "#a6ddf3",
-      image: "assets/img/snezhnaya.webp",
-      imageAlt: "A frozen Snezhnaya skyline beneath a deep blue, starry sky",
-      title: "The Eternal White Tundra",
-      duration: "5 Days / 4 Nights",
-      price: 22000,
-      description: "A majestic winter expedition exploring frosted architectural marvels, grand palaces, and cozy alpine chalets under the aurora.",
-      stops: ["Zapolyarny Palace outskirts", "Frost-bound Valleys", "Glacial Outposts"]
-    }
-  };
+  const PACKAGES = {};
 
   const ORDER = ["mondstadt", "liyue", "inazuma", "sumeru", "fontaine", "natlan", "snezhnaya"];
 
@@ -124,10 +45,6 @@
 
   /* Builds the static markup. All text here is trusted; user input is only ever set with textContent. */
   function buildMarkup() {
-    const options = ORDER.map(function (key) {
-      return '<option value="' + key + '">' + PACKAGES[key].name + "</option>";
-    }).join("");
-
     return `
       <div class="bk-backdrop" data-bk-close></div>
       <div class="bk-dialog" role="dialog" aria-modal="true" aria-labelledby="bk-title" aria-describedby="bk-subtitle" tabindex="-1" data-view="form">
@@ -152,7 +69,7 @@
 
                   <div class="bk-field">
                     <label class="bk-label" for="bk-destination">Destination <span aria-hidden="true">*</span></label>
-                    <select class="bk-select" id="bk-destination" name="destination" required>${options}</select>
+                    <select class="bk-select" id="bk-destination" name="destination" required></select>
                   </div>
 
                   <div class="bk-row">
@@ -160,6 +77,7 @@
                       <label class="bk-label" for="bk-date">Departure date <span aria-hidden="true">*</span></label>
                       <input class="bk-input" type="date" id="bk-date" name="date" required autocomplete="off">
                       <p class="bk-error" id="bk-date-error" hidden></p>
+                      <p class="bk-error" id="bk-api-error" role="alert" hidden></p>
                     </div>
                     <div class="bk-field">
                       <span class="bk-label" id="bk-travellers-label">Travellers <span aria-hidden="true">*</span></span>
@@ -296,6 +214,7 @@
     subtitle: byId("bk-subtitle"),
     destination: byId("bk-destination"),
     date: byId("bk-date"),
+    apiError: byId("bk-api-error"),
     travellers: byId("bk-travellers"),
     first: byId("bk-first"),
     last: byId("bk-last"),
@@ -358,8 +277,11 @@
   function updateSummary() {
     const pkg = PACKAGES[state.key];
 
+    if (!pkg) {
+      return;
+    }
     dialog.style.setProperty("--bk-accent", pkg.accent);
-    els.img.src = pkg.image;
+    els.img.src = window.TTPackagesApi.resolveAsset(pkg.image);
     els.img.alt = pkg.imageAlt;
     els.region.textContent = pkg.name;
     els.packageTitle.textContent = pkg.title;
@@ -567,13 +489,24 @@
   }
 
   /* Opens the dialog for the destination named on the button that was pressed. */
-  function openPanel(trigger) {
+  async function openPanel(trigger) {
+    try {
+      await refreshPackageData();
+    } catch (error) {
+      showPackageError(error.message || "Packages and departure dates could not be loaded.");
+      return;
+    }
+
     const requested = String(trigger.dataset.bookingDestination || "").toLowerCase();
+    if (!PACKAGES[requested]) {
+      showPackageError("This tour package is not currently available.");
+      return;
+    }
 
     lastTrigger = trigger;
     window.clearTimeout(closeTimer);
 
-    if (state.view === "form" && PACKAGES[requested]) {
+    if (state.view === "form") {
       state.key = requested;
       els.destination.value = requested;
     }
@@ -662,193 +595,140 @@
     populateAvailableDates();
   }
 
-  /* =========================================================
-     Available-dates integration with Availability admin
-     Reads tt_admin_departures_v1 + tt_admin_bookings_v1 and
-     replaces the free-text date input with a <select> of available
-     departure dates.  Falls back to a plain date input when no
-     departure schedule has been configured by the admin.
-     Visible in the booking panel date field on nation pages.
-     ========================================================= */
+  /* Shows package-service failures in the booking date area without losing the form. */
+  function showPackageError(message) {
+    els.apiError.textContent = message;
+    els.apiError.hidden = false;
+  }
 
-  /* Reads and returns the departures array from localStorage.
-     Returns [] if storage is unavailable, empty, or corrupted. */
-  function readDepartures() {
-    try {
-      const raw = localStorage.getItem("tt_admin_departures_v1");
-      if (!raw) { return []; }
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) { return []; }
-      return parsed.filter(function (r) {
-        return r && typeof r.packageId === "string" &&
-               typeof r.date === "string" &&
-               /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
-               typeof r.maxCapacity === "number" && r.maxCapacity > 0 &&
-               !r.isUnavailable;
-      });
-    } catch (e) {
-      return [];
+  /* Converts package API records into the booking dialog's display model. */
+  function setPackageRows(rows) {
+    Object.keys(PACKAGES).forEach(function (key) {
+      delete PACKAGES[key];
+    });
+    rows.forEach(function (packageRow) {
+      const key = String(packageRow.nation).toLowerCase();
+      PACKAGES[key] = {
+        id: packageRow.package_id,
+        name: packageRow.nation,
+        accent: packageRow.accent,
+        image: packageRow.image,
+        imageAlt: packageRow.image_alt,
+        title: packageRow.package_name,
+        duration: packageRow.duration_days + " Days / " + packageRow.duration_nights + " Nights",
+        price: Number(packageRow.base_price),
+        description: packageRow.description,
+        stops: packageRow.stops,
+        nextAvailableDates: packageRow.next_available_dates
+      };
+    });
+
+    const options = ORDER.filter(function (key) {
+      return Boolean(PACKAGES[key]);
+    }).map(function (key) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = PACKAGES[key].name;
+      return option;
+    });
+    els.destination.replaceChildren.apply(els.destination, options);
+
+    const requested = String(triggers[0].dataset.bookingDestination || "").toLowerCase();
+    state.key = PACKAGES[requested] ? requested : (options.length ? options[0].value : "");
+    els.destination.value = state.key;
+  }
+
+  /* Fetches the public package records and their next available departure dates. */
+  async function refreshPackageData() {
+    const rows = await window.TTPackagesApi.list(false);
+    if (!Array.isArray(rows)) {
+      throw new Error("The package service returned an invalid package list.");
     }
-  }
-
-  /* Reads confirmed guest counts per (packageId, date) from tt_admin_bookings_v1.
-     Returns a map keyed "packageId|date" → confirmedGuests. */
-  function readConfirmedCounts() {
-    const counts = {};
-    try {
-      const raw = localStorage.getItem("tt_admin_bookings_v1");
-      if (!raw) { return counts; }
-      const bookings = JSON.parse(raw);
-      if (!Array.isArray(bookings)) { return counts; }
-      bookings.forEach(function (booking) {
-        if (booking.bookingStatus !== "Confirmed") { return; }
-        const key = booking.packageId + "|" + booking.travelDate;
-        counts[key] = (counts[key] || 0) + (Number(booking.guests) || 0);
-      });
-    } catch (e) { /* corrupted — return empty map */ }
-    return counts;
-  }
-
-  /* Maps a destination key (e.g. "mondstadt") to the matching package id from app.js.
-     The public booking panel uses the app.js package list (tt_packages in localStorage). */
-  function findPackageId(destinationKey) {
-    try {
-      const raw = localStorage.getItem("tt_packages");
-      const list = raw ? JSON.parse(raw) : null;
-      const packages = Array.isArray(list) ? list : null;
-      if (!packages) { return null; }
-      const pkg = packages.find(function (p) {
-        const nation = String(p.nation || "").toLowerCase();
-        return nation === destinationKey;
-      });
-      return pkg ? String(pkg.id) : null;
-    } catch (e) {
-      return null;
+    setPackageRows(rows);
+    if (!PACKAGES[state.key]) {
+      throw new Error("No active tour packages are available.");
     }
+    els.apiError.hidden = true;
   }
 
-  /* Replaces (or restores) the date field with a <select> of available departure dates
-     for the currently chosen destination.  Called whenever the destination changes or
-     the panel opens.
-     - If no departures are scheduled, shows the plain <input type="date"> as before.
-     - Dates that are full (confirmed ≥ maxCapacity) are shown but marked "(Full)".
-     - Updates state.maxSlotsForDate so the traveller-count stepper can cap the max. */
+  /* Replaces the date field with available dates returned by the packages API. */
   function populateAvailableDates() {
-    const pkgId   = findPackageId(state.key);
-    const departures = pkgId ? readDepartures().filter(function (r) {
-      return r.packageId === pkgId;
-    }) : [];
-
-    const tomorrow = tomorrowISO();
-    const upcoming = departures
-      .filter(function (r) { return r.date >= tomorrow; })
-      .sort(function (a, b) { return a.date < b.date ? -1 : 1; });
-
-    /* Remove any existing date-select we inserted previously. */
+    const pkg = PACKAGES[state.key];
+    if (!pkg) {
+      return;
+    }
     const existingSelect = byId("bk-date-select");
     if (existingSelect) { existingSelect.remove(); }
 
-    if (upcoming.length === 0) {
-      /* No departure schedule — show plain date input. */
-      els.date.hidden = false;
-      els.date.min = tomorrow;
-      els.date.value = "";
-      state.maxSlotsForDate = MAX_TRAVELLERS;
-      return;
-    }
-
-    /* Build a <select> to replace the date input. */
-    const confirmed = readConfirmedCounts();
-    const dateSelect = document.createElement("select");
-    dateSelect.id        = "bk-date-select";
-    dateSelect.className = "bk-select";
-    dateSelect.name      = "date";
-    dateSelect.setAttribute("aria-label", "Departure date");
-    dateSelect.required  = true;
-
-    const placeholder = document.createElement("option");
-    placeholder.value    = "";
-    placeholder.textContent = "Select departure date";
-    placeholder.disabled    = true;
-    placeholder.selected    = true;
-    dateSelect.appendChild(placeholder);
-
-    upcoming.forEach(function (r) {
-      const key       = pkgId + "|" + r.date;
-      const booked    = confirmed[key] || 0;
-      const remaining = r.maxCapacity - booked;
-      const full      = remaining <= 0;
-      const opt       = document.createElement("option");
-      opt.value       = r.date;
-      const dateParts = r.date.split("-").map(Number);
-      const dateLabel = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
-        .toLocaleDateString("en-PH", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
-      opt.textContent = full
-        ? dateLabel + " (Full)"
-        : dateLabel + " — " + remaining + " slot" + (remaining !== 1 ? "s" : "") + " left";
-      opt.disabled    = full;
-      opt.dataset.remaining = String(remaining);
-      opt.dataset.max = String(r.maxCapacity);
-      dateSelect.appendChild(opt);
+    const upcoming = pkg.nextAvailableDates.filter(function (departure) {
+      return departure.travel_date >= tomorrowISO() && departure.available_slots > 0;
     });
 
-    /* Insert the select immediately before the hidden date input, then hide the input. */
+    const dateSelect = document.createElement("select");
+    dateSelect.id = "bk-date-select";
+    dateSelect.className = "bk-select";
+    dateSelect.name = "date";
+    dateSelect.setAttribute("aria-label", "Departure date");
+    dateSelect.required = true;
+
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = upcoming.length ? "Select departure date" : "No departure dates currently available";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    dateSelect.appendChild(placeholder);
+
+    upcoming.forEach(function (departure) {
+      const option = document.createElement("option");
+      option.value = departure.travel_date;
+      const dateParts = departure.travel_date.split("-").map(Number);
+      option.textContent = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
+        .toLocaleDateString("en-PH", {
+          weekday: "short", day: "numeric", month: "long", year: "numeric"
+        }) + " — " + departure.available_slots + " slot" +
+        (departure.available_slots === 1 ? "" : "s") + " left";
+      option.dataset.remaining = String(departure.available_slots);
+      dateSelect.appendChild(option);
+    });
+
     els.date.parentNode.insertBefore(dateSelect, els.date);
     els.date.hidden = true;
-    els.date.value  = "";
-    state.maxSlotsForDate = MAX_TRAVELLERS;
-
-    /* Keep the hidden date input in sync with the select value. */
+    els.date.disabled = false;
+    els.date.value = "";
+    state.maxSlotsForDate = upcoming.length ? MAX_TRAVELLERS : 0;
     dateSelect.addEventListener("change", function () {
       els.date.value = dateSelect.value;
-      /* Update the max traveller count to the remaining slots for this date. */
       const selected = dateSelect.options[dateSelect.selectedIndex];
       const remaining = parseInt(selected.dataset.remaining, 10);
-      state.maxSlotsForDate = Number.isFinite(remaining) && remaining > 0
-        ? Math.min(remaining, MAX_TRAVELLERS)
-        : MAX_TRAVELLERS;
-      /* Clamp current traveller count to the new maximum. */
+      state.maxSlotsForDate = Math.min(remaining, MAX_TRAVELLERS);
       if (state.travellers > state.maxSlotsForDate) {
         state.travellers = state.maxSlotsForDate;
       }
       updateSummary();
-      /* Re-validate the date field if it was flagged. */
       if (els.date.getAttribute("aria-invalid") === "true") {
         setFieldError(els.date, getError(els.date));
       }
     });
   }
 
-  /* Extends getError to handle the hidden date input when a date-select is active.
-     The existing validation already checks els.date.value which we keep in sync. */
-
-  /* Clamps the traveller stepper delta against state.maxSlotsForDate when a
-     departure has limited remaining capacity. */
+  /* Clamps the traveller stepper against the remaining capacity for the selected date. */
   function getSlotsMax() {
     return (typeof state.maxSlotsForDate === "number" && state.maxSlotsForDate > 0)
       ? state.maxSlotsForDate
       : MAX_TRAVELLERS;
   }
-
   /* Wires everything up. */
   function initialize() {
     /* Extend state with the per-date slot cap. */
     state.maxSlotsForDate = MAX_TRAVELLERS;
-
-    const firstRequested = String(triggers[0].dataset.bookingDestination || "").toLowerCase();
-    if (PACKAGES[firstRequested]) {
-      state.key = firstRequested;
-    }
-
-    els.destination.value = state.key;
     els.date.min = tomorrowISO();
-    updateSummary();
-    populateAvailableDates();
     setView("form");
 
     triggers.forEach(function (trigger) {
       trigger.addEventListener("click", function () {
-        openPanel(trigger);
+        openPanel(trigger).catch(function (error) {
+          showPackageError(error.message || "Packages and departure dates could not be loaded.");
+        });
       });
     });
 
@@ -883,6 +763,13 @@
     validatedFields.forEach(function (field) {
       field.addEventListener("input", handleFieldEdit);
       field.addEventListener("change", handleFieldEdit);
+    });
+
+    refreshPackageData().then(function () {
+      updateSummary();
+      populateAvailableDates();
+    }).catch(function (error) {
+      showPackageError(error.message || "Packages and departure dates could not be loaded.");
     });
   }
 

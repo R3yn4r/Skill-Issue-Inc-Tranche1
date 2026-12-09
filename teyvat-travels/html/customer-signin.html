@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" class="cust-auth-document">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Traveller account · Teyvat Travels</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/customer.css">
+</head>
+<body class="cust-auth-page">
+  <video class="cust-auth-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1">
+    <source src="../videos/traveler-web.mp4" type="video/mp4">
+  </video>
+  <div class="bg-shade" aria-hidden="true"></div>
+
+  <main class="cust-card">
+    <a class="cust-back" href="../index.html">← Back to Teyvat Travels</a>
+    <svg class="cust-emblem" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="32" cy="32" r="29" opacity=".5"/>
+      <circle cx="32" cy="32" r="22" opacity=".3"/>
+      <g class="cust-emblem__spin">
+        <path d="M32 4l5 23 23 5-23 5-5 23-5-23-23-5 23-5z" fill="currentColor" fill-opacity=".14"/>
+        <path d="M32 17l2.6 12.4L47 32l-12.4 2.6L32 47l-2.6-12.4L17 32l12.4-2.6z" fill="currentColor"/>
+      </g>
+    </svg>
+    <h1>Traveller account</h1>
+    <p class="cust-sub" id="cust-sub">Welcome back. Your next journey is waiting.</p>
+
+    <div class="cust-auth-tabs" id="cust-auth-tabs" data-cust-tab="in" role="tablist">
+      <span class="cust-auth-pill"></span>
+      <button role="tab" id="cust-tab-in" aria-selected="true" aria-controls="cust-signin">Sign in</button>
+      <button role="tab" id="cust-tab-up" aria-selected="false" aria-controls="cust-signup">Sign up</button>
+    </div>
+
+    <form id="cust-signin" role="tabpanel" aria-labelledby="cust-tab-in" novalidate>
+      <div class="cust-f">
+        <input id="cust-login-email" name="email" type="email" placeholder=" " autocomplete="email" required>
+        <label for="cust-login-email">Email</label>
+      </div>
+      <div class="cust-f cust-f--has-btn">
+        <input id="cust-login-password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
+        <label for="cust-login-password">Password</label>
+        <button type="button" class="cust-show" data-cust-reveal="cust-login-password">Show</button>
+      </div>
+      <div class="cust-msg" id="cust-login-message" role="alert"></div>
+      <div class="cust-row">
+        <label><input type="checkbox" name="remember"> Keep me signed in</label>
+        <button type="button" class="cust-link" data-cust-track-open>Track booking</button>
+      </div>
+      <button class="cust-cta" type="submit">Sign in</button>
+      <p class="cust-note">New here? <button type="button" data-cust-go="up">Create an account</button></p>
+    </form>
+
+    <form id="cust-signup" role="tabpanel" aria-labelledby="cust-tab-up" hidden novalidate>
+      <div class="cust-f">
+        <input id="cust-register-name" name="full_name" type="text" placeholder=" " autocomplete="name" required>
+        <label for="cust-register-name">Full name</label>
+      </div>
+      <div class="cust-f">
+        <input id="cust-register-email" name="email" type="email" placeholder=" " autocomplete="email" required>
+        <label for="cust-register-email">Email</label>
+      </div>
+      <div class="cust-f">
+        <input id="cust-register-phone" name="phone" type="tel" placeholder=" " autocomplete="tel">
+        <label for="cust-register-phone">Phone (optional)</label>
+      </div>
+      <div class="cust-f cust-f--has-btn">
+        <input id="cust-register-password" name="password" type="password" placeholder=" " autocomplete="new-password" required>
+        <label for="cust-register-password">Password</label>
+        <button type="button" class="cust-show" data-cust-reveal="cust-register-password">Show</button>
+      </div>
+      <div class="cust-f cust-f--has-btn">
+        <input id="cust-register-confirm" name="password_confirm" type="password" placeholder=" " autocomplete="new-password" required>
+        <label for="cust-register-confirm">Confirm password</label>
+        <button type="button" class="cust-show" data-cust-reveal="cust-register-confirm">Show</button>
+      </div>
+      <div class="cust-msg" id="cust-register-message" role="alert"></div>
+      <button class="cust-cta" type="submit">Create account</button>
+      <p class="cust-note">Already have an account? <button type="button" data-cust-go="in">Sign in</button></p>
+    </form>
+    <div class="cust-done" id="cust-done" role="status"></div>
+  </main>
+
+  <dialog class="cust-dialog" id="cust-track-dialog">
+    <form class="cust-form" id="cust-track-form" novalidate>
+      <h2>Track my booking</h2>
+      <div class="cust-f">
+        <input id="cust-track-reference" name="reference" type="text" placeholder=" " maxlength="32" required>
+        <label for="cust-track-reference">Booking reference</label>
+      </div>
+      <div class="cust-f">
+        <input id="cust-track-email" name="email" type="email" placeholder=" " maxlength="254" required>
+        <label for="cust-track-email">Email</label>
+      </div>
+      <div class="cust-msg" id="cust-track-message" role="alert"></div>
+      <div id="cust-track-result"></div>
+      <div class="cust-actions">
+        <button class="cust-btn" type="button" id="cust-track-close">Close</button>
+        <button class="cust-cta" type="submit">Track booking</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="../js/customer-auth.js" defer></script>
+</body>
+</html>

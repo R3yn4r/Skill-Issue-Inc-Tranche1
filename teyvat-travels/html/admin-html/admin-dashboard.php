@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . "/../../api/helpers.php";
+requireAdminPage();
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -17,18 +21,18 @@
   <div class="ad-app">
     <!-- Sidebar: identical on every admin page. On phones it slides in from the left. -->
     <aside class="ad-sidebar" id="ad-sidebar" aria-label="Admin sidebar">
-      <a class="ad-brand" href="admin-dashboard.html" aria-label="Teyvat Travels operations desk">
+      <a class="ad-brand" href="admin-dashboard.php" aria-label="Teyvat Travels operations desk">
         <span class="ad-brand__name">Teyvat Travels</span>
         <span class="ad-brand__tag">Operations desk</span>
       </a>
 
       <nav class="ad-nav" aria-label="Admin navigation">
-        <a class="ad-nav__link" href="admin-dashboard.html" aria-current="page"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
-        <a class="ad-nav__link" href="admin-packages.html"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span>Tour packages</span></a>
-        <a class="ad-nav__link" href="admin-availability.html"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Availability</span></a>
-        <a class="ad-nav__link" href="admin-bookings.html"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg><span>Bookings</span></a>
-        <a class="ad-nav__link" href="admin-inquiries.html"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg><span>Inquiries</span></a>
-        <a class="ad-nav__link" href="admin-payments.html"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Payments</span></a>
+        <a class="ad-nav__link" href="admin-dashboard.php" aria-current="page"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Overview</span></a>
+        <a class="ad-nav__link" href="admin-packages.php"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg><span>Tour packages</span></a>
+        <a class="ad-nav__link" href="admin-availability.php"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span>Availability</span></a>
+        <a class="ad-nav__link" href="admin-bookings.php"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/></svg><span>Bookings</span></a>
+        <a class="ad-nav__link" href="admin-inquiries.php"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg><span>Inquiries</span></a>
+        <a class="ad-nav__link" href="admin-payments.php"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/></svg><span>Payments</span></a>
       </nav>
 
       <div class="ad-side-note">
@@ -45,7 +49,7 @@
           </div>
         </div>
         <div class="ad-user__links">
-          <a class="ad-user__link" href="../nation-html/index.html">View public website <span aria-hidden="true">&#8599;</span></a>
+          <a class="ad-user__link" href="../../index.html">View public website <span aria-hidden="true">&#8599;</span></a>
           <a class="ad-user__link ad-user__link--quiet" href="../signin.html">Sign out</a>
         </div>
       </div>
@@ -69,7 +73,7 @@
 
         <div class="ad-topbar__right">
           <span class="ad-demo">Demo workspace</span>
-          <a class="ad-bell" href="admin-dashboard.html#attention" aria-label="Items that need your attention"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><span class="ad-bell__dot" aria-hidden="true"></span></a>
+          <a class="ad-bell" href="admin-dashboard.php#attention" aria-label="Items that need your attention"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><span class="ad-bell__dot" aria-hidden="true"></span></a>
           <img class="ad-avatar" src="../../assets/img/director.jpg" alt="Charles Paule" width="30" height="30">
         </div>
       </header>
@@ -113,7 +117,7 @@
                 <h2 class="ad-card__title" id="ov-recent-title">Recent booking requests</h2>
                 <p class="ad-card__sub">Your latest traveller reservations</p>
               </div>
-              <a class="ad-btn ad-btn--primary" href="admin-bookings.html">Review bookings <span aria-hidden="true">&#8594;</span></a>
+              <a class="ad-btn ad-btn--primary" href="admin-bookings.php">Review bookings <span aria-hidden="true">&#8594;</span></a>
             </div>
             <div class="ad-tablewrap">
               <table class="ad-table">
@@ -131,15 +135,15 @@
             <section class="ad-card ad-card__pad" id="attention" aria-labelledby="ov-attn-title">
               <h2 class="ad-card__title" id="ov-attn-title">Needs your attention</h2>
               <div class="ad-attn">
-                <a class="ad-attn__row" href="admin-bookings.html">
+                <a class="ad-attn__row" href="admin-bookings.php">
                   <div><p class="ad-attn__label">Booking requests</p><p class="ad-attn__hint">Approve, reject or reschedule</p></div>
                   <span class="ad-attn__count ad-attn__count--gold" id="ov-attn-pending">0</span>
                 </a>
-                <a class="ad-attn__row" href="admin-inquiries.html">
+                <a class="ad-attn__row" href="admin-inquiries.php">
                   <div><p class="ad-attn__label">New inquiries</p><p class="ad-attn__hint">Reply from your shared inbox</p></div>
                   <span class="ad-attn__count ad-attn__count--mint" id="ov-attn-inquiries">0</span>
                 </a>
-                <a class="ad-attn__row" href="admin-payments.html">
+                <a class="ad-attn__row" href="admin-payments.php">
                   <div><p class="ad-attn__label">Pending payment</p><p class="ad-attn__hint">Confirmed booking awaiting payment</p></div>
                   <span class="ad-attn__count ad-attn__count--gold" id="ov-attn-payment">0</span>
                 </a>
@@ -160,6 +164,7 @@
 
   <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>
 
+  <script src="../../js/packages-api.js" defer></script>
   <script src="../../js/admin-data.js" defer></script>
   <script src="../../js/admin-common.js" defer></script>
   <script src="../../js/admin-overview.js" defer></script>

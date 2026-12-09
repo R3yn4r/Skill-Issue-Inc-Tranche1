@@ -1,5 +1,5 @@
-/* Edit package page (admin-package-edit.html).
-   Open it as admin-package-edit.html?code=MOND-01 to edit a package, or ?new=1 to add one.
+/* Edit package page (admin-package-edit.php).
+   Open it as admin-package-edit.php?code=MOND-01 to edit a package, or ?new=1 to add one.
    Validation mirrors the tour_packages data dictionary, so a value that passes here also fits the
    database column. The server has to repeat every check, because JavaScript can be bypassed. */
 (function () {
@@ -29,8 +29,9 @@
   const requestedCode = params.get("code") || "";
   const isNewRequest = params.has("new") || !requestedCode;
 
-  let original = isNewRequest ? null : data.getPackage(requestedCode);
-  let currentStatus = original ? original.status : "Active";
+  const packages = [];
+  let original = null;
+  let currentStatus = "Active";
   let codeEdited = false;
   let dirty = false;
 
@@ -67,6 +68,26 @@
     pubMsg: document.getElementById("ep-pub-msg")
   };
   const fields = [els.nation, els.code, els.name, els.desc, els.stops, els.days, els.nights, els.price, els.max];
+
+  /* Finds an already loaded package by its case-insensitive package code. */
+  function findPackage(code) {
+    const wanted = String(code || "").toUpperCase();
+    return packages.find(function (pkg) {
+      return pkg.package_code.toUpperCase() === wanted;
+    }) || null;
+  }
+
+  /* Suggests the next unused code for the selected nation using the loaded API records. */
+  function nextPackageCode(nation) {
+    const prefix = data.PREFIX[nation] || "XXXX";
+    const highest = packages.reduce(function (current, pkg) {
+      if (pkg.package_code.indexOf(prefix + "-") !== 0) {
+        return current;
+      }
+      return Math.max(current, parseInt(pkg.package_code.split("-")[1], 10) || 0);
+    }, 0);
+    return prefix + "-" + String(highest + 1).padStart(2, "0");
+  }
 
   /* ------------------------------------------------------------------
      Reading and checking the form
@@ -110,7 +131,7 @@
       if (prefix && code.slice(0, 4) !== prefix) {
         return "The code for " + els.nation.value + " starts with " + prefix + ".";
       }
-      const other = data.getPackage(code);
+      const other = findPackage(code);
       if (other && (!original || other.package_id !== original.package_id)) {
         return "That package code is already used by another package.";
       }
@@ -218,7 +239,7 @@
     els.code.value = pkg.package_code;
     els.name.value = pkg.package_name;
     els.desc.value = pkg.description;
-    els.stops.value = pkg.featured_stops;
+    els.stops.value = pkg.stops.join(", ");
     els.days.value = pkg.duration_days;
     els.nights.value = pkg.duration_nights;
     els.price.value = pkg.base_price.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -233,7 +254,7 @@
     const nights = parseWhole(els.nights.value);
     const max = parseWhole(els.max.value);
 
-    els.img.src = data.IMAGES[nation] || "";
+    els.img.src = nation ? window.TTPackagesApi.resolveAsset(data.IMAGES[nation]) : "";
     els.img.alt = nation ? "Preview image for " + nation : "";
     els.img.hidden = !nation;
     els.kicker.textContent = (nation || "No nation selected") + " • Public preview";
@@ -259,10 +280,10 @@
     }
 
     els.manage.hidden = false;
-    els.manage.href = "admin-availability.html?code=" + encodeURIComponent(original.package_code);
+    els.manage.href = "admin-availability.php?code=" + encodeURIComponent(original.package_code);
     els.datesNote.textContent = "Schedule departures and manage date-specific closures.";
 
-    const departures = data.getDepartures(original.package_code);
+    const departures = Array.isArray(original.next_available_dates) ? original.next_available_dates : [];
     if (departures.length === 0) {
       els.dates.appendChild(el("p", "ad-hint", "No departures scheduled yet."));
       return;
@@ -291,12 +312,9 @@
     els.toggle.disabled = !original;
     els.remove.disabled = !original;
 
-    /* The code cannot change once bookings point at it, so booking records stay linked. */
-    const locked = Boolean(original) && data.countBookingsFor(original.package_code) > 0;
-    els.code.readOnly = locked;
-    els.codeHint.textContent = locked
-      ? "Locked because this package already has bookings."
-      : "Four-letter nation prefix and a number, like MOND-01.";
+    /* Bookings reference the package row, so changing its display code keeps their relation intact. */
+    els.code.readOnly = false;
+    els.codeHint.textContent = "Four-letter nation prefix and a number, like MOND-01.";
   }
 
   /* ------------------------------------------------------------------
@@ -312,7 +330,7 @@
       codeEdited = true;
     }
     if (field === els.nation && !original && !codeEdited && field.value) {
-      els.code.value = data.nextPackageCode(field.value);
+      els.code.value = nextPackageCode(field.value);
     }
     if (field.getAttribute("aria-invalid") === "true") {
       setFieldError(field, getError(field));
@@ -336,7 +354,7 @@
   }
 
   /* Validates everything, saves, and stays on the page with a confirmation. */
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     let firstInvalid = null;
@@ -359,7 +377,7 @@
       nation: els.nation.value,
       package_name: els.name.value.trim(),
       description: els.desc.value.trim(),
-      featured_stops: parseStops(els.stops.value).join(", "),
+      stops: parseStops(els.stops.value),
       duration_days: parseWhole(els.days.value),
       duration_nights: parseWhole(els.nights.value),
       base_price: Math.round(parsePrice(els.price.value) * 100) / 100,
@@ -367,15 +385,24 @@
       status: currentStatus
     };
 
-    const result = data.savePackage(pkg, original ? original.package_code : "");
-    if (!result.ok) {
-      setFieldError(els.code, result.error);
-      els.code.focus();
+    const wasNew = !original;
+    try {
+      original = wasNew
+        ? await window.TTPackagesApi.create(pkg)
+        : await window.TTPackagesApi.update(original.package_id, pkg);
+    } catch (error) {
+      ui.toast(error.message || "The package could not be saved.", true);
       return;
     }
 
-    const wasNew = !original;
-    original = result.package;
+    const packageIndex = packages.findIndex(function (item) {
+      return item.package_id === original.package_id;
+    });
+    if (packageIndex === -1) {
+      packages.push(original);
+    } else {
+      packages[packageIndex] = original;
+    }
     dirty = false;
     els.code.value = original.package_code;
     handlePriceBlur();
@@ -383,7 +410,7 @@
     renderPublication();
     renderDates();
     updatePreview();
-    window.history.replaceState(null, "", "admin-package-edit.html?code=" + encodeURIComponent(original.package_code));
+    window.history.replaceState(null, "", "admin-package-edit.php?code=" + encodeURIComponent(original.package_code));
     ui.toast(wasNew ? "Package added." : "Changes saved.");
   }
 
@@ -407,16 +434,22 @@
   }
 
   /* Deactivate hides the package from the website. Activate shows it again. */
-  function handleToggle() {
+  async function handleToggle() {
     if (!original) {
       return;
     }
     const goingInactive = currentStatus === "Active";
 
-    function apply() {
-      currentStatus = goingInactive ? "Inactive" : "Active";
-      data.setPackageStatus(original.package_code, currentStatus);
-      original.status = currentStatus;
+    /* Sends the selected publication status to the API and refreshes the editor state. */
+    async function apply() {
+      const status = goingInactive ? "Inactive" : "Active";
+      try {
+        original = await window.TTPackagesApi.setStatus(original.package_id, status);
+      } catch (error) {
+        ui.toast(error.message || "Package status could not be changed.", true);
+        return;
+      }
+      currentStatus = status;
       renderPublication();
       ui.toast(goingInactive ? "Package deactivated." : "Package activated.");
     }
@@ -437,80 +470,92 @@
   }
 
   /* Delete removes the package for good, but never one that already has bookings. */
-  function handleDelete() {
+  async function handleDelete() {
     if (!original) {
       return;
     }
-    const bookings = data.countBookingsFor(original.package_code);
     els.pubMsg.hidden = true;
 
-    if (bookings > 0) {
-      els.pubMsg.textContent = "This package has " + bookings + (bookings === 1 ? " booking" : " bookings") +
-        " and cannot be deleted. Deactivate it instead.";
-      els.pubMsg.hidden = false;
-      return;
-    }
-
-    ui.confirm({
+    const confirmed = await ui.confirm({
       title: "Delete this package?",
       message: "\"" + original.package_name + "\" will be removed permanently. This cannot be undone.",
       confirmLabel: "Delete package",
       danger: true
-    }).then(function (ok) {
-      if (!ok) {
-        return;
-      }
-      const result = data.deletePackage(original.package_code);
-      if (result.ok) {
-        dirty = false;
-        ui.flash("Package deleted.");
-        window.location.href = "admin-packages.html";
+    });
+    if (!confirmed) {
+      return;
+    }
+    try {
+      await window.TTPackagesApi.remove(original.package_id);
+      dirty = false;
+      ui.flash("Package deleted.");
+      window.location.href = "admin-packages.php";
+    } catch (error) {
+      els.pubMsg.textContent = error.message || "The package could not be deleted.";
+      els.pubMsg.hidden = false;
+    }
+  }
+
+  /* Loads API records, initializes the editor, and reports access or network errors. */
+  async function initialize() {
+    try {
+      const rows = await window.TTPackagesApi.list(true);
+      rows.forEach(function (pkg) {
+        packages.push(pkg);
+      });
+    } catch (error) {
+      els.layout.hidden = true;
+      els.missing.hidden = false;
+      document.getElementById("ep-actions").hidden = true;
+      els.title.textContent = "Packages could not be loaded";
+      document.querySelector("#ep-missing .ad-card__sub").textContent =
+        error.message || "The package service could not be reached.";
+      return;
+    }
+
+    original = isNewRequest ? null : findPackage(requestedCode);
+    currentStatus = original ? original.status : "Active";
+    if (!isNewRequest && !original) {
+      els.layout.hidden = true;
+      els.missing.hidden = false;
+      document.getElementById("ep-actions").hidden = true;
+      els.title.textContent = "Package not found";
+      return;
+    }
+
+    fillNations();
+    if (original) {
+      fillForm(original);
+    } else {
+      els.days.value = 3;
+      els.nights.value = 2;
+    }
+    renderHeading();
+    renderPublication();
+    renderDates();
+    updatePreview();
+
+    fields.forEach(function (field) {
+      field.addEventListener("input", handleInput);
+      field.addEventListener("change", handleInput);
+    });
+    els.price.addEventListener("blur", handlePriceBlur);
+    form.addEventListener("submit", handleSubmit);
+    els.save.addEventListener("click", function () {
+      form.requestSubmit();
+    });
+    els.cancel.addEventListener("click", handleCancel);
+    els.toggle.addEventListener("click", handleToggle);
+    els.remove.addEventListener("click", handleDelete);
+
+    /* Warns when the tab is closed while unsaved form edits remain. */
+    window.addEventListener("beforeunload", function (event) {
+      if (dirty) {
+        event.preventDefault();
+        event.returnValue = "";
       }
     });
   }
 
-  /* ------------------------------------------------------------------
-     Start-up
-     ------------------------------------------------------------------ */
-  if (!isNewRequest && !original) {
-    /* The link pointed at a code that does not exist. */
-    els.layout.hidden = true;
-    els.missing.hidden = false;
-    document.getElementById("ep-actions").hidden = true;
-    els.title.textContent = "Package not found";
-    return;
-  }
-
-  fillNations();
-  if (original) {
-    fillForm(original);
-  } else {
-    els.days.value = 3;
-    els.nights.value = 2;
-  }
-  renderHeading();
-  renderPublication();
-  renderDates();
-  updatePreview();
-
-  fields.forEach(function (field) {
-    field.addEventListener("input", handleInput);
-    field.addEventListener("change", handleInput);
-  });
-  els.price.addEventListener("blur", handlePriceBlur);
-  form.addEventListener("submit", handleSubmit);
-  els.save.addEventListener("click", function () {
-    form.requestSubmit();
-  });
-  els.cancel.addEventListener("click", handleCancel);
-  els.toggle.addEventListener("click", handleToggle);
-  els.remove.addEventListener("click", handleDelete);
-
-  /* Browser warning if the tab is closed with unsaved edits. */
-  window.addEventListener("beforeunload", function (event) {
-    if (dirty) {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-  });
+  initialize();
 })();

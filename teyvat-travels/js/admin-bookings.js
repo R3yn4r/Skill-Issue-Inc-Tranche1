@@ -6,7 +6,7 @@
   "use strict";
 
   /* Module-level state. */
-  var packages = [];           // current packages array passed in by app.js
+  var packages = [];           // current packages array supplied by the admin view
   var filteredBookings = [];   // the last filtered + sorted list, used by CSV export
   var selectedReference = "";  // reference of the booking open in the detail dialog
   var sortKey = "createdAt";   // current sort column
@@ -45,7 +45,7 @@
      Package helpers
      ========================================================= */
 
-  /* Canonical id string for a package object. Handles both app.js (id) and admin-data.js (package_id) shapes. */
+  /* Normalizes package IDs from the current API and legacy admin data shapes. */
   function packageId(pkg) {
     return String(pkg.id !== undefined ? pkg.id : pkg.package_id);
   }
@@ -860,14 +860,13 @@
      Public API
      ========================================================= */
 
-  /* Entry point called by app.js whenever the route changes to #/admin-bookings.
-     nextPackages is the current packages array from localStorage. */
+  /* Initializes the booking view with package records supplied by its admin page. */
   function init(nextPackages) {
     packages = Array.isArray(nextPackages) ? nextPackages.slice() : [];
     bind();
     render();
   }
 
-  /* Expose to app.js and admin-availability.js. */
+  /* Exposes the booking view to other admin scripts that still use this legacy module. */
   window.TTAdminBookings = { render: init };
 })();

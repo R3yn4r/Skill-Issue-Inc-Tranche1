@@ -1,6 +1,4 @@
-/* Keep package navigation private to this page and out of the global scope.
-   window.TT_initSlider() is exposed so app.js can re-run setup after
-   dynamically replacing the carousel slides from localStorage data. */
+/* Keeps package navigation private to this page while exposing setup for API-rendered slides. */
 (function () {
   "use strict";
 
@@ -298,6 +296,9 @@
     /* Re-query the nodes that renderPublicSlider() replaces. */
     slides = Array.from(track.children);
     dots   = Array.from(carousel.querySelectorAll(".pk-carousel__dot"));
+    if (slides.length === 0) {
+      return;
+    }
 
     /* Reset per-call state. */
     activeSlide    = slides[0];
@@ -330,9 +331,7 @@
     updateSlideState();
   } // end setup()
 
-  /* Runs the package carousel after all deferred document markup has been parsed.
-     Also exposes window.TT_initSlider so app.js can call it after re-rendering
-     the slider from localStorage data. */
+  /* Initializes the carousel after markup loads and exposes setup for updated API content. */
   setup();
   window.TT_initSlider = setup;
 })();

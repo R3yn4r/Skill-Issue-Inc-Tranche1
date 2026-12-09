@@ -1,0 +1,20 @@
+Teyvat Travels database
+
+ERD (one-to-many unless marked optional):
+users -> bookings (optional user_id; deleting a user unlinks the booking)
+users -> inquiries (optional user_id; deleting a user unlinks the inquiry)
+packages -> departures
+packages -> bookings
+departures -> bookings
+bookings -> inquiries (optional booking_reference)
+
+Tables:
+- users: Stores customer and admin accounts, contact details, and password hashes.
+- packages: Stores the canonical tour catalog, public display details, prices, and publication status.
+- departures: Stores each package's dated departure and its seat capacity or unavailable state.
+- bookings: Stores guest or registered-customer reservations, booking/payment statuses, totals, and payment_recorded_at.
+- inquiries: Stores customer messages and optional staff replies, linked optionally to a user and booking reference.
+- auth_login_attempts: Records email/IP login failures with timestamps for database-backed throttling.
+
+Payments are represented by bookings.payment_status and bookings.payment_recorded_at; no separate
+payments table is needed for the current Payments view.

@@ -181,7 +181,7 @@
 
     var bookingLink = byId("inquiry-booking-link");
     if (inquiry.bookingReference) {
-      bookingLink.href = "admin-bookings.html";
+      bookingLink.href = "admin-bookings.php";
       bookingLink.hidden = false;
       byId("inquiry-booking-reference").textContent = inquiry.bookingReference;
       byId("inquiry-booking-context").hidden = false;

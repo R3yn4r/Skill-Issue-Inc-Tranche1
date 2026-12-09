@@ -4,7 +4,6 @@
 (function () {
   "use strict";
 
-  const data = window.TTAdmin.data;
   const FLASH_KEY = "tt_admin_flash";
   const TOAST_TIME = 3200;
 
@@ -152,27 +151,64 @@
       return;
     }
 
+    /* Calls the server logout endpoint for every Sign out link on an admin page. */
+    function initLogout() {
+      const links = Array.from(document.querySelectorAll(".ad-user__link--quiet"));
+      links.forEach(function (link) {
+        link.addEventListener("click", async function (event) {
+          event.preventDefault();
+          try {
+            const meResponse = await fetch("../../api/auth/me.php", {
+              method: "GET",
+              credentials: "same-origin",
+              headers: { Accept: "application/json" }
+            });
+            const meResult = await meResponse.json();
+            const token = meResult && meResult.data ? meResult.data.csrf_token : "";
+            if (!token) {
+              throw new Error("Logout could not be initialized.");
+            }
+            await fetch("../../api/auth/logout.php", {
+              method: "POST",
+              credentials: "same-origin",
+              headers: {
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                "X-CSRF-Token": token
+              },
+              body: "{}"
+            });
+          } catch (error) {
+            /* The browser will still leave the protected page via the sign-in link. */
+          }
+          window.location.href = link.href;
+        });
+      });
+    }
+
     let items = [];
     let active = -1;
+    let requestGeneration = 0;
 
     /* Builds the matching rows. Packages link to their edit page; the rest link to their own pages. */
-    function findMatches(query) {
+    async function findMatches(query) {
       const text = query.toLowerCase();
       const matches = [];
+      const packages = await window.TTPackagesApi.list(true);
 
-      data.getPackages().forEach(function (pkg) {
+      packages.forEach(function (pkg) {
         const haystack = (pkg.package_name + " " + pkg.package_code + " " + pkg.nation).toLowerCase();
         if (haystack.indexOf(text) !== -1) {
           matches.push({ label: pkg.package_name + " (" + pkg.package_code + ")", kind: "Package",
-            href: "admin-package-edit.html?code=" + encodeURIComponent(pkg.package_code) });
+            href: "admin-package-edit.php?code=" + encodeURIComponent(pkg.package_code) });
         }
       });
 
-      data.getBookings().forEach(function (booking) {
+      window.TTAdmin.data.getBookings().forEach(function (booking) {
         const haystack = (booking.client + " " + booking.reference + " " + booking.email).toLowerCase();
         if (haystack.indexOf(text) !== -1) {
           matches.push({ label: booking.client + " · " + booking.reference, kind: "Booking",
-            href: "admin-bookings.html?ref=" + encodeURIComponent(booking.reference) });
+            href: "admin-bookings.php?ref=" + encodeURIComponent(booking.reference) });
         }
       });
 
@@ -193,19 +229,33 @@
     }
 
     function close() {
+      requestGeneration += 1;
       list.hidden = true;
       input.setAttribute("aria-expanded", "false");
       setActive(-1);
     }
 
-    function render() {
+    async function render() {
+      const currentRequest = ++requestGeneration;
       const query = input.value.trim();
       if (query.length < 2) {
         close();
         return;
       }
 
-      items = findMatches(query);
+      try {
+        items = await findMatches(query);
+      } catch (error) {
+        if (currentRequest !== requestGeneration) {
+          return;
+        }
+        close();
+        toast(error.message || "Search results could not be loaded.", true);
+        return;
+      }
+      if (currentRequest !== requestGeneration) {
+        return;
+      }
       list.textContent = "";
 
       if (items.length === 0) {
@@ -256,5 +306,6 @@
 
   initMobileMenu();
   initSearch();
+  initLogout();
   showFlash();
 })();

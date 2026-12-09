@@ -1,6 +1,4 @@
-/* Sign-in page behavior: validation, show/hide password, Caps Lock notice, and the submit flow.
-   This is front-end only. Real authentication has to happen on the server, which should compare the
-   password against the stored hash. Nothing here decides who is allowed in. */
+/* Sign-in page behavior: email/password validation, password reveal, and real server authentication. */
 (function () {
   "use strict";
 
@@ -9,9 +7,7 @@
     return;
   }
 
-  const USERNAME_MIN = 3;
-  const USERNAME_MAX = 50; /* matches users_admins.username VARCHAR(50) */
-  const USERNAME_PATTERN = /^[A-Za-z0-9._-]+$/;
+  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const PASSWORD_MIN = 8;
   const REQUEST_TIMEOUT = 10000;
   const REDIRECT_DELAY = 600;
@@ -19,7 +15,7 @@
   const endpoint = (form.dataset.endpoint || "").trim();
   const successUrl = (form.dataset.successUrl || "").trim();
 
-  const usernameInput = document.getElementById("si-username");
+  const emailInput = document.getElementById("si-email");
   const passwordInput = document.getElementById("si-password");
   const rememberInput = document.getElementById("si-remember");
   const revealButton = document.getElementById("si-reveal");
@@ -27,28 +23,17 @@
   const statusBox = document.getElementById("si-status");
   const submitButton = document.getElementById("si-submit");
   const submitLabel = submitButton.querySelector(".si-submit__label");
-  const fields = [usernameInput, passwordInput];
+  const fields = [emailInput, passwordInput];
+  let csrfToken = "";
 
   let isSubmitting = false;
 
   /* Returns an error message for a field, or an empty string when it is valid. */
   function getError(field) {
-    if (field === usernameInput) {
+    if (field === emailInput) {
       const value = field.value.trim();
-
-      if (!value) {
-        return "Enter your username.";
-      }
-      if (value.length < USERNAME_MIN) {
-        return "Your username is at least " + USERNAME_MIN + " characters.";
-      }
-      if (value.length > USERNAME_MAX) {
-        return "Your username is at most " + USERNAME_MAX + " characters.";
-      }
-      if (!USERNAME_PATTERN.test(value)) {
-        return "Use only letters, numbers, dots, dashes, or underscores.";
-      }
-      return "";
+      if (!value) return "Enter your email.";
+      return EMAIL_PATTERN.test(value) ? "" : "Enter a valid email address.";
     }
 
     if (field === passwordInput) {
@@ -140,40 +125,68 @@
     });
   }
 
-  /* Sends the credentials to the server and returns { status: "ok" | "invalid" | "demo" | "error" }. */
-  async function requestSignIn(payload) {
-    if (!endpoint) {
-      await wait(700);
-      return { status: "demo" };
+  /* Loads the anonymous session CSRF token before an unsafe authentication request. */
+  async function ensureCsrfToken() {
+    if (csrfToken) {
+      return csrfToken;
     }
+    const response = await fetch("../api/auth/me.php", {
+      method: "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    });
+    if (!response.ok) {
+      throw new Error("Sign-in could not be initialized.");
+    }
+    const result = await response.json();
+    csrfToken = result && result.data ? result.data.csrf_token : "";
+    if (!csrfToken) {
+      throw new Error("Sign-in could not be initialized.");
+    }
+    return csrfToken;
+  }
 
+  /* Sends credentials to the server and returns a normalized sign-in result. */
+  async function requestSignIn(payload) {
     const controller = new AbortController();
     const timer = window.setTimeout(function () {
       controller.abort();
     }, REQUEST_TIMEOUT);
 
     try {
+      const token = await ensureCsrfToken();
       const response = await fetch(endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "X-CSRF-Token": token
+        },
         credentials: "same-origin",
         body: JSON.stringify(payload),
         signal: controller.signal
       });
 
+      let result = null;
+      try {
+        result = await response.json();
+      } catch (parseError) {
+        result = null;
+      }
+
       if (response.ok) {
-        let redirect = "";
-        try {
-          const data = await response.json();
-          redirect = typeof data.redirect === "string" ? data.redirect : "";
-        } catch (parseError) {
-          redirect = "";
-        }
-        return { status: "ok", redirect: redirect };
+        const data = result && result.data ? result.data : {};
+        return {
+          status: "ok",
+          redirect: typeof data.redirect === "string" ? data.redirect : ""
+        };
       }
 
       if (response.status === 400 || response.status === 401 || response.status === 403) {
         return { status: "invalid" };
+      }
+      if (response.status === 429) {
+        return { status: "throttled" };
       }
       return { status: "error" };
     } catch (networkError) {
@@ -190,7 +203,10 @@
     }
 
     try {
-      const url = new URL(target, window.location.href);
+      const normalized = target.indexOf("html/") === 0
+        ? "../" + target
+        : target;
+      const url = new URL(normalized, window.location.href);
       return url.origin === window.location.origin ? url.href : successUrl;
     } catch (urlError) {
       return successUrl;
@@ -222,28 +238,25 @@
 
     setBusy(true);
     const result = await requestSignIn({
-      username: usernameInput.value.trim(),
+      email: emailInput.value.trim(),
       password: passwordInput.value,
       remember: rememberInput.checked
     });
 
-    if (result.status === "ok" || result.status === "demo") {
-      showStatus(
-        result.status === "ok"
-          ? "Signed in. Taking you to your workspace."
-          : "Demo mode. Opening your workspace.",
-        "success"
-      );
+    if (result.status === "ok") {
+      showStatus("Signed in. Taking you to your workspace.", "success");
       await wait(REDIRECT_DELAY);
-      window.location.assign(safeRedirect(result.status === "ok" ? result.redirect : ""));
+      window.location.assign(safeRedirect(result.redirect));
       return;
     }
 
     setBusy(false);
     if (result.status === "invalid") {
-      showStatus("Incorrect username or password. Check both and try again.", "error");
+      showStatus("Email or password is incorrect.", "error");
       passwordInput.value = "";
       passwordInput.focus();
+    } else if (result.status === "throttled") {
+      showStatus("Too many sign-in attempts. Try again later.", "error");
     } else {
       showStatus("We could not reach the server. Check your connection and try again.", "error");
     }

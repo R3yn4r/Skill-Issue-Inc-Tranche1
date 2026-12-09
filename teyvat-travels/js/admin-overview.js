@@ -1,4 +1,4 @@
-/* Overview page (admin-dashboard.html): fills the summary cards, recent booking requests,
+/* Overview page (admin-dashboard.php): fills the summary cards, recent booking requests,
    the "Needs your attention" list and upcoming departures. */
 (function () {
   "use strict";
@@ -11,7 +11,7 @@
 
   const bookings = data.getBookings();
   const inquiries = data.getInquiries();
-  const packages = data.getPackages();
+  let packages = [];
 
   /* Sets the text of an element by id, if it exists on the page. */
   function setText(id, value) {
@@ -176,8 +176,20 @@
     setText("ov-today", "Today · " + text);
   }
 
+  /* Loads packages for the nation summary without maintaining a browser-side catalog copy. */
+  async function loadPackageData() {
+    try {
+      packages = await window.TTPackagesApi.list(true);
+      renderRecent();
+      renderDepartures();
+    } catch (error) {
+      window.TTAdmin.ui.toast(error.message || "Packages could not be loaded.", true);
+    }
+  }
+
   renderDate();
   renderStats();
   renderRecent();
   renderDepartures();
+  loadPackageData();
 })();

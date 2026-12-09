@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . "/../../api/helpers.php";
+requireAdminPage();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -12,18 +16,18 @@
 
   <div class="ad-app">
     <aside class="ad-sidebar" id="ad-sidebar" aria-label="Admin sidebar">
-      <a class="ad-brand" href="admin-dashboard.html" aria-label="Teyvat Travels operations desk">
+      <a class="ad-brand" href="admin-dashboard.php" aria-label="Teyvat Travels operations desk">
         <span class="ad-brand__name">Teyvat Travels</span>
         <span class="ad-brand__tag">Operations desk</span>
       </a>
 
       <nav class="ad-nav" aria-label="Admin navigation">
-        <a class="ad-nav__link" href="admin-dashboard.html">Overview</a>
-        <a class="ad-nav__link" href="admin-packages.html">Tour packages</a>
-        <a class="ad-nav__link" href="admin-availability.html">Availability</a>
-        <a class="ad-nav__link" href="admin-bookings.html">Bookings</a>
-        <a class="ad-nav__link" href="admin-inquiries.html">Inquiries</a>
-        <a class="ad-nav__link" href="admin-payments.html" aria-current="page">Payments</a>
+        <a class="ad-nav__link" href="admin-dashboard.php">Overview</a>
+        <a class="ad-nav__link" href="admin-packages.php">Tour packages</a>
+        <a class="ad-nav__link" href="admin-availability.php">Availability</a>
+        <a class="ad-nav__link" href="admin-bookings.php">Bookings</a>
+        <a class="ad-nav__link" href="admin-inquiries.php">Inquiries</a>
+        <a class="ad-nav__link" href="admin-payments.php" aria-current="page">Payments</a>
       </nav>
 
       <div class="ad-side-note">
@@ -40,7 +44,7 @@
           </div>
         </div>
         <div class="ad-user__links">
-          <a class="ad-user__link" href="../nation-html/index.html">View public website <span aria-hidden="true">&#8599;</span></a>
+          <a class="ad-user__link" href="../../index.html">View public website <span aria-hidden="true">&#8599;</span></a>
           <a class="ad-user__link ad-user__link--quiet" href="../signin.html" id="admin-signout">Sign out</a>
         </div>
       </div>
@@ -64,7 +68,7 @@
 
         <div class="ad-topbar__right">
           <span class="ad-demo">Demo workspace</span>
-          <a class="ad-bell" href="admin-dashboard.html#attention" aria-label="Items that need your attention"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><span class="ad-bell__dot" aria-hidden="true"></span></a>
+          <a class="ad-bell" href="admin-dashboard.php#attention" aria-label="Items that need your attention"><svg class="ad-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg><span class="ad-bell__dot" aria-hidden="true"></span></a>
           <img class="ad-avatar" src="../../assets/img/director.jpg" alt="Charles Paule" width="30" height="30">
         </div>
       </header>
@@ -189,6 +193,7 @@
 
   <div class="ad-toast" id="payments-toast" role="status" aria-live="polite"></div>
 
+  <script src="../../js/packages-api.js" defer></script>
   <script src="../../js/admin-data.js"></script>
   <script src="../../js/admin-common.js"></script>
   <script src="../../js/admin-payments.js"></script>
