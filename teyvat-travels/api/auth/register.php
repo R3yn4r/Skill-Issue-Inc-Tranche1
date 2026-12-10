@@ -17,7 +17,13 @@ function registerCustomer(): void
     $email = requireValidEmail($input, 'email', 'Email');
     $phone = '';
     if (array_key_exists('phone', $input) && $input['phone'] !== null) {
-        $phone = requireString($input, 'phone', 24, 'Phone');
+        if (!is_string($input['phone'])) {
+            jsonResponse(false, null, 'Phone must be text.', 422);
+        }
+        $phone = trim($input['phone']);
+        if ($phone !== '') {
+            $phone = requireString($input, 'phone', 24, 'Phone');
+        }
     }
 
     $password = $input['password'] ?? null;

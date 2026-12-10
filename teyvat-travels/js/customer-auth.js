@@ -15,7 +15,7 @@
   let csrfToken = "";
 
   /* Returns parsed API data or throws the server's inline error message. */
-  async function request(url, options) {
+  async function request(url, options, retryCsrf) {
     const response = await fetch(url, Object.assign({ credentials: "same-origin" }, options));
     let result;
     try {
@@ -24,6 +24,16 @@
       throw new Error("The server returned an invalid response.");
     }
     if (!response.ok || result.ok !== true) {
+      if (retryCsrf !== false && response.status === 403 &&
+          result.error === "The security token is missing or invalid. Refresh the page and try again." &&
+          options && options.headers && options.headers["X-CSRF-Token"]) {
+        csrfToken = "";
+        const token = await ensureCsrfToken();
+        const retryOptions = Object.assign({}, options, {
+          headers: Object.assign({}, options.headers, { "X-CSRF-Token": token })
+        });
+        return request(url, retryOptions, false);
+      }
       throw new Error(result.error || "The request could not be completed.");
     }
     return result.data;
@@ -109,7 +119,8 @@
         body: JSON.stringify({ email: email, password: password, remember: remember })
       });
       done.textContent = "Signed in. Opening your journeys\u2026";
-      const redirect = data.redirect.indexOf("customer-html/") === 0
+      const redirect = data.redirect.indexOf("customer-html/") === 0 ||
+        data.redirect.indexOf("admin-html/") === 0
         ? "html/" + data.redirect
         : data.redirect;
       window.setTimeout(function () {
