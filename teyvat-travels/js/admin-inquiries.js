@@ -13,10 +13,10 @@
   }
 
   function data() {
-    if (!window.TTAdminInquiriesData) {
+    if (!window.TTAdmin || !window.TTAdmin.data) {
       throw new Error("Inquiry data is unavailable.");
     }
-    return window.TTAdminInquiriesData;
+    return window.TTAdmin.data;
   }
 
   function packageId(pkg) {
@@ -33,7 +33,8 @@
   function packageLabel(inquiry) {
     var pkg = packageFor(inquiry);
     return pkg ? (pkg.title || pkg.package_name) :
-      (inquiry.packageCode || inquiry.package_code || inquiry.packageId || "General inquiry");
+      (inquiry.packageName || inquiry.packageCode || inquiry.package_code ||
+       inquiry.packageId || "General inquiry");
   }
 
   function formatDate(value) {
@@ -222,9 +223,10 @@
     }
   }
 
-  function saveChanges(changes, message) {
+  /* Persists a reply or status and refreshes the database-backed inquiry inbox. */
+  async function saveChanges(changes, message) {
     try {
-      data().updateInquiry(selectedReference, changes);
+      await data().updateInquiry(selectedReference, changes);
       render();
       showToast(message, false);
     } catch (error) {

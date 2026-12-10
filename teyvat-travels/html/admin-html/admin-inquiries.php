@@ -190,21 +190,24 @@ requireAdminPage();
   <script src="../../js/admin-inquiries.js" defer></script>
   <script>
     window.addEventListener("DOMContentLoaded", function () {
-      /* Hands the saved tour packages to the Inquiries script once all scripts have loaded. */
-      if (window.TTAdminInquiries && window.TTAdmin && window.TTAdmin.data) {
-        window.TTAdminInquiries.render(window.TTAdmin.data.getPackages());
-      }
+      /* Waits for API data before rendering database inquiries and package labels. */
+      window.TTAdmin.data.ready
+        .then(function () { return window.TTAdmin.data.loadPackages(); })
+        .then(function (packages) { window.TTAdminInquiries.render(packages); })
+        .catch(function (error) {
+          window.TTAdmin.ui.toast(error.message || "Inquiries could not be loaded.", true);
+        });
 
-      /* The Inquiries script reports New and Responded; the Closed count is whatever remains. */
+      /* Updates the Closed count when the API-rendered New and Responded counts change. */
       var total = document.getElementById("inquiries-total");
       var fresh = document.getElementById("inquiries-new");
       var responded = document.getElementById("inquiries-responded");
       var closed = document.getElementById("inquiries-closed");
-      function syncClosed() {
+      var syncClosed = function () {
         var all = Number(total.textContent);
         var rest = all - Number(fresh.textContent) - Number(responded.textContent);
         closed.textContent = Number.isFinite(rest) && rest >= 0 ? String(rest) : "\u2014";
-      }
+      };
       var watcher = new MutationObserver(syncClosed);
       [total, fresh, responded].forEach(function (node) {
         watcher.observe(node, { childList: true, characterData: true, subtree: true });

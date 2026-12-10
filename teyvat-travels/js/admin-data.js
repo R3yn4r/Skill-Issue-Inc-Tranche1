@@ -1,4 +1,4 @@
-/* Shared admin display helpers; package data is provided only by the packages API. */
+/* Shared admin display helpers and database-backed data access for admin pages. */
 (function () {
   "use strict";
 
@@ -14,6 +14,12 @@
     Snezhnaya: "assets/img/snezhnaya.webp"
   };
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const API_ROOT = "../../api/";
+  let csrfToken = "";
+  let bookings = [];
+  let inquiries = [];
+  let departures = [];
+  let packages = [];
 
   /* Formats amounts as Philippine peso values in admin tables and summaries. */
   function formatPeso(amount) {
@@ -38,252 +44,171 @@
     return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
   }
 
+  /* Sends a same-origin API request and converts standard JSON errors to useful UI messages. */
+  async function request(path, options) {
+    const response = await fetch(API_ROOT + path, Object.assign({
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    }, options || {}));
+    let result;
+    try {
+      result = await response.json();
+    } catch (error) {
+      throw new Error("The server returned an invalid response.");
+    }
+    if (!response.ok || !result || result.ok !== true) {
+      throw new Error(result && result.error ? result.error : "The request could not be completed.");
+    }
+    return result.data;
+  }
+
+  /* Retrieves bookings across the API's bounded pages and updates the admin booking cache. */
+  async function loadBookings() {
+    const first = await request("bookings.php?page=1&per_page=100");
+    const all = first.items || [];
+    for (let page = 2; page <= first.pagination.total_pages; page += 1) {
+      const next = await request("bookings.php?page=" + page + "&per_page=100");
+      all.push.apply(all, next.items || []);
+    }
+    bookings = all;
+    return bookings;
+  }
+
+  /* Loads the admin inbox and caches the current inquiry rows. */
+  async function loadInquiries() {
+    const result = await request("inquiries.php");
+    inquiries = result.items || [];
+    return inquiries;
+  }
+
+  /* Loads all scheduled departures and their database-calculated held-seat counts. */
+  async function loadDepartures() {
+    departures = await request("departures.php");
+    return departures;
+  }
+
+  /* Loads active packages for selectors and keeps the package API as their source of truth. */
+  async function loadPackages() {
+    packages = await window.TTPackagesApi.list(true);
+    return packages;
+  }
+
+  /* Fetches a current CSRF token and primes the admin's database-backed page data. */
+  async function initializeData() {
+    const session = await request("auth/me.php");
+    csrfToken = session.csrf_token || "";
+    const results = await Promise.all([loadBookings(), loadInquiries(), loadDepartures()]);
+    return results;
+  }
+
+  /* Sends a JSON mutation with the current session's CSRF token. */
+  async function mutate(path, method, body) {
+    if (!csrfToken) {
+      const session = await request("auth/me.php");
+      csrfToken = session.csrf_token || "";
+    }
+    return request(path, {
+      method: method,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-CSRF-Token": csrfToken
+      },
+      body: JSON.stringify(body || {})
+    });
+  }
+
+  /* Finds a cached departure by package and date for the admin calendar and booking dialogs. */
+  function departureFor(packageId, date) {
+    return departures.find(function (item) {
+      return String(item.packageId) === String(packageId) && item.date === date;
+    }) || null;
+  }
+
+  /* Creates an admin-entered booking, then refreshes the database-backed booking cache. */
+  async function createBooking(input) {
+    const departure = departureFor(input.packageId, input.travelDate);
+    if (!departure) {
+      throw new Error("Set up this departure in Availability before adding a booking.");
+    }
+    const result = await mutate("bookings.php?action=admin-create", "POST", {
+      package_id: Number(input.packageId),
+      departure_id: departure.id,
+      guests: input.guests,
+      guest_name: input.client,
+      email: input.email,
+      phone: input.phone,
+      notes: input.notes || ""
+    });
+    await loadBookings();
+    await loadDepartures();
+    return result;
+  }
+
+  /* Updates a booking status or payment state through the protected admin endpoint. */
+  async function updateBooking(reference, changes) {
+    if (changes.bookingStatus) {
+      await mutate("bookings.php?action=status", "POST", {
+        reference: reference,
+        status: changes.bookingStatus
+      });
+    }
+    if (changes.paymentStatus === "Paid") {
+      await mutate("bookings.php?action=payment", "POST", { reference: reference });
+    }
+    await Promise.all([loadBookings(), loadDepartures()]);
+  }
+
+  /* Deletes a booking through the admin endpoint and reloads the booking cache. */
+  async function deleteBooking(reference) {
+    await mutate("bookings.php?reference=" + encodeURIComponent(reference), "DELETE");
+    await loadBookings();
+  }
+
+  /* Loads reservations for a selected departure date in the admin availability panel. */
+  async function loadReservations(packageId, date) {
+    return request("departures.php?action=reservations&package_id=" +
+      encodeURIComponent(packageId) + "&date=" + encodeURIComponent(date));
+  }
+
+  /* Saves a reply draft or status change to the admin inquiry endpoint. */
+  async function updateInquiry(reference, changes) {
+    const body = { reference: reference };
+    if (Object.prototype.hasOwnProperty.call(changes, "status")) {
+      body.status = changes.status;
+    }
+    if (Object.prototype.hasOwnProperty.call(changes, "replyDraft")) {
+      body.admin_reply = changes.replyDraft;
+    }
+    await mutate("inquiries.php?action=update", "POST", body);
+    await loadInquiries();
+  }
+
+  /* Provides shared UI helpers and asynchronous database-backed admin operations. */
   window.TTAdmin = window.TTAdmin || {};
   window.TTAdmin.data = {
     NATIONS: NATIONS,
     PREFIX: PREFIX,
     IMAGES: IMAGES,
-    getBookings: function () { return window.TTAdminBookingsData ? window.TTAdminBookingsData.getBookings() : []; },
-    getInquiries: function () { return window.TTAdminInquiriesData ? window.TTAdminInquiriesData.getInquiries() : []; },
-    getDepartures: function () { return []; },
+    ready: Promise.resolve().then(initializeData),
+    getBookings: function () { return bookings.slice(); },
+    getInquiries: function () { return inquiries.slice(); },
+    getDepartures: function () { return departures.slice(); },
+    getPackages: function () { return packages.slice(); },
+    loadBookings: loadBookings,
+    loadInquiries: loadInquiries,
+    loadDepartures: loadDepartures,
+    loadPackages: loadPackages,
+    departureFor: departureFor,
+    loadReservations: loadReservations,
+    createBooking: createBooking,
+    updateBooking: updateBooking,
+    deleteBooking: deleteBooking,
+    updateInquiry: updateInquiry,
+    mutate: mutate,
+    request: request,
     formatPeso: formatPeso,
     formatDate: formatDate,
     todayISO: todayISO
-  };
-})();
-(function () {
-  "use strict";
-
-  var STORAGE_KEY = "tt_admin_bookings_v1";
-  var BOOKING_STATUSES = ["Pending", "Confirmed", "Cancelled", "Completed", "Rejected"];
-  var PAYMENT_STATUSES = ["Pending", "Paid"];
-
-  function isValidDate(value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      return false;
-    }
-    var parts = value.split("-").map(Number);
-    var date = new Date(parts[0], parts[1] - 1, parts[2]);
-    return date.getFullYear() === parts[0] &&
-      date.getMonth() === parts[1] - 1 &&
-      date.getDate() === parts[2];
-  }
-
-  function validateBooking(booking) {
-    if (!booking || typeof booking.reference !== "string" ||
-        typeof booking.client !== "string" || !booking.client.trim() ||
-        typeof booking.packageId !== "string" || !booking.packageId ||
-        !isValidDate(booking.travelDate) ||
-        !Number.isSafeInteger(booking.guests) || booking.guests < 1 ||
-        !BOOKING_STATUSES.includes(booking.bookingStatus) ||
-        !PAYMENT_STATUSES.includes(booking.paymentStatus) ||
-        !Number.isFinite(booking.total) || booking.total < 0 ||
-        typeof booking.createdAt !== "string" || !Number.isFinite(Date.parse(booking.createdAt)) ||
-        (booking.paymentRecordedAt !== undefined &&
-          (typeof booking.paymentRecordedAt !== "string" || !Number.isFinite(Date.parse(booking.paymentRecordedAt))))) {
-      throw new Error("Saved booking data contains an invalid booking.");
-    }
-  }
-
-  function readBookings() {
-    var raw;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (error) {
-      throw new Error("Browser storage is unavailable. Bookings could not be loaded.");
-    }
-    if (raw === null) {
-      return [];
-    }
-
-    var bookings;
-    try {
-      bookings = JSON.parse(raw);
-    } catch (error) {
-      throw new Error("Saved booking data is invalid and could not be read.");
-    }
-    if (!Array.isArray(bookings)) {
-      throw new Error("Saved booking data is invalid and could not be read.");
-    }
-    bookings.forEach(validateBooking);
-    return bookings;
-  }
-
-  function writeBookings(bookings) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(bookings));
-    } catch (error) {
-      throw new Error("Bookings could not be saved in browser storage.");
-    }
-  }
-
-  function makeReference(bookings, year) {
-    var prefix = "BK-" + year + "-";
-    var highest = bookings.reduce(function (max, booking) {
-      if (booking.reference.indexOf(prefix) !== 0) {
-        return max;
-      }
-      var sequence = Number(booking.reference.slice(prefix.length));
-      return Number.isSafeInteger(sequence) ? Math.max(max, sequence) : max;
-    }, 0);
-    var reference;
-    do {
-      highest += 1;
-      reference = prefix + String(highest).padStart(4, "0");
-    } while (bookings.some(function (booking) { return booking.reference === reference; }));
-    return reference;
-  }
-
-  function getForDate(packageId, date) {
-    return readBookings().filter(function (booking) {
-      return booking.packageId === String(packageId) && booking.travelDate === date;
-    });
-  }
-
-  function getConfirmedGuests(packageId, date, exceptReference) {
-    return getForDate(packageId, date).reduce(function (total, booking) {
-      if (booking.bookingStatus !== "Confirmed" || booking.reference === exceptReference) {
-        return total;
-      }
-      return total + booking.guests;
-    }, 0);
-  }
-
-  function createBooking(input) {
-    var bookings = readBookings();
-    var now = new Date();
-    var booking = {
-      reference: makeReference(bookings, now.getFullYear()),
-      client: input.client.trim(),
-      packageId: String(input.packageId),
-      travelDate: input.travelDate,
-      guests: input.guests,
-      total: input.total,
-      bookingStatus: "Pending",
-      paymentStatus: "Pending",
-      createdAt: now.toISOString()
-    };
-    validateBooking(booking);
-    bookings.push(booking);
-    writeBookings(bookings);
-    return booking;
-  }
-
-  function updateBooking(reference, changes) {
-    var bookings = readBookings();
-    var index = bookings.findIndex(function (booking) {
-      return booking.reference === reference;
-    });
-    if (index < 0) {
-      throw new Error("This booking could not be found.");
-    }
-    var updated = Object.assign({}, bookings[index], changes);
-    if (changes.paymentStatus === "Paid" && !updated.paymentRecordedAt) {
-      updated.paymentRecordedAt = new Date().toISOString();
-    } else if (changes.paymentStatus === "Pending") {
-      delete updated.paymentRecordedAt;
-    }
-    validateBooking(updated);
-    bookings[index] = updated;
-    writeBookings(bookings);
-    return updated;
-  }
-
-  function deleteBooking(reference) {
-    var bookings = readBookings();
-    var index = bookings.findIndex(function (booking) {
-      return booking.reference === reference;
-    });
-    if (index < 0) {
-      throw new Error("This booking could not be found.");
-    }
-    bookings.splice(index, 1);
-    writeBookings(bookings);
-  }
-
-  window.TTAdminBookingsData = {
-    getBookings: readBookings,
-    getForDate: getForDate,
-    getConfirmedGuests: getConfirmedGuests,
-    createBooking: createBooking,
-    updateBooking: updateBooking,
-    deleteBooking: deleteBooking
-  };
-})();
-
-(function () {
-  "use strict";
-
-  var STORAGE_KEY = "tt_admin_inquiries_v1";
-  var STATUSES = ["New", "Responded", "Closed"];
-
-  function validateInquiry(inquiry) {
-    if (!inquiry || typeof inquiry.reference !== "string" || !inquiry.reference.trim() ||
-        typeof inquiry.client !== "string" || !inquiry.client.trim() ||
-        typeof inquiry.message !== "string" || !inquiry.message.trim() ||
-        !STATUSES.includes(inquiry.status) ||
-        typeof inquiry.createdAt !== "string" || !Number.isFinite(Date.parse(inquiry.createdAt)) ||
-        (inquiry.email !== undefined && typeof inquiry.email !== "string") ||
-        (inquiry.phone !== undefined && typeof inquiry.phone !== "string") ||
-        (inquiry.replyDraft !== undefined && typeof inquiry.replyDraft !== "string")) {
-      throw new Error("Saved inquiry data contains an invalid inquiry.");
-    }
-  }
-
-  function getInquiries() {
-    var raw;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch (error) {
-      throw new Error("Browser storage is unavailable. Inquiries could not be loaded.");
-    }
-    if (raw === null) {
-      return [];
-    }
-
-    var inquiries;
-    try {
-      inquiries = JSON.parse(raw);
-    } catch (error) {
-      throw new Error("Saved inquiry data is invalid and could not be read.");
-    }
-    if (!Array.isArray(inquiries)) {
-      throw new Error("Saved inquiry data is invalid and could not be read.");
-    }
-    inquiries.forEach(validateInquiry);
-    return inquiries;
-  }
-
-  function updateInquiry(reference, changes) {
-    var inquiries = getInquiries();
-    var index = inquiries.findIndex(function (inquiry) {
-      return inquiry.reference === reference;
-    });
-    if (index < 0) {
-      throw new Error("This inquiry could not be found.");
-    }
-    if (changes.status !== undefined && !STATUSES.includes(changes.status)) {
-      throw new Error("The requested inquiry status is invalid.");
-    }
-    if (changes.replyDraft !== undefined && typeof changes.replyDraft !== "string") {
-      throw new Error("The reply draft must be text.");
-    }
-
-    var updated = Object.assign({}, inquiries[index], changes, {
-      updatedAt: new Date().toISOString()
-    });
-    validateInquiry(updated);
-    inquiries[index] = updated;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(inquiries));
-    } catch (error) {
-      throw new Error("The inquiry could not be saved in browser storage.");
-    }
-    return updated;
-  }
-
-  window.TTAdminInquiriesData = {
-    getInquiries: getInquiries,
-    updateInquiry: updateInquiry
   };
 })();

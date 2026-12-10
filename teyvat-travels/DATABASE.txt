@@ -12,7 +12,7 @@ Tables:
 - users: Stores customer and admin accounts, contact details, and password hashes.
 - packages: Stores the canonical tour catalog, public display details, prices, and publication status.
 - departures: Stores each package's dated departure and its seat capacity or unavailable state.
-- bookings: Stores guest or registered-customer reservations, booking/payment statuses, totals, and payment_recorded_at.
+- bookings: Stores guest or registered-customer reservations, server-calculated totals, lifecycle/payment statuses, and the time payment was recorded.
 - inquiries: Stores customer messages and optional staff replies, linked optionally to a user and booking reference.
 - auth_login_attempts: Records email/IP login failures with timestamps for database-backed throttling.
 

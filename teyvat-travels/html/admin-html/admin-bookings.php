@@ -121,6 +121,8 @@ requireAdminPage();
             <option value="all">All booking statuses</option>
             <option value="Pending">Pending</option>
             <option value="Confirmed">Confirmed</option>
+            <option value="Cancelled">Cancelled</option>
+            <option value="Completed">Completed</option>
             <option value="Rejected">Rejected</option>
           </select>
           <select class="ad-select" id="bookings-date" aria-label="Filter by travel date">
@@ -155,7 +157,7 @@ requireAdminPage();
           <p class="bookings-filter-empty" id="bookings-filter-empty" hidden>No bookings match these filters. <button class="ad-link bookings-clear-filters" type="button" id="bookings-clear-filters">Clear filters</button></p>
           <div class="bookings-card-footer">
             <span id="bookings-count" aria-live="polite"></span>
-            <span>Pending requests do not consume confirmed capacity.</span>
+            <span>Pending and confirmed bookings hold seats.</span>
           </div>
         </section>
        </div>
@@ -163,7 +165,7 @@ requireAdminPage();
     </div>
   </div>
 
-  <!-- Booking detail: confirm, reject or mark paid -->
+  <!-- Booking detail: manage status, payment and booking history -->
   <dialog class="ad-dialog bookings-dialog" id="booking-detail-dialog" aria-labelledby="detail-client">
     <button class="bookings-dialog-close" type="button" id="booking-detail-close" aria-label="Close booking details">&times;</button>
     <h2 class="ad-dialog__title" id="detail-client"></h2>
@@ -171,6 +173,9 @@ requireAdminPage();
     <p class="ad-error bookings-dialog-message" id="booking-detail-message" role="alert" hidden></p>
     <dl class="booking-detail-list">
       <div><dt>Package</dt><dd id="detail-package"></dd></div>
+      <div><dt>Customer type</dt><dd id="detail-customer-type"></dd></div>
+      <div><dt>Email</dt><dd id="detail-email"></dd></div>
+      <div><dt>Phone</dt><dd id="detail-phone"></dd></div>
       <div><dt>Travel date</dt><dd id="detail-date"></dd></div>
       <div><dt>Guests</dt><dd id="detail-guests"></dd></div>
       <div><dt>Total</dt><dd id="detail-total"></dd></div>
@@ -181,7 +186,10 @@ requireAdminPage();
     <div class="bookings-dialog-actions">
       <button class="ad-btn ad-btn--danger" type="button" id="detail-reject">Reject</button>
       <button class="ad-btn ad-btn--primary" type="button" id="detail-confirm">Confirm booking</button>
+      <button class="ad-btn" type="button" id="detail-cancel-booking">Cancel booking</button>
+      <button class="ad-btn" type="button" id="detail-complete">Mark completed</button>
       <button class="ad-btn" type="button" id="detail-paid">Mark paid</button>
+      <button class="ad-btn ad-btn--danger" type="button" id="detail-delete">Delete booking</button>
     </div>
   </dialog>
 
@@ -195,6 +203,14 @@ requireAdminPage();
         <div>
           <label class="ad-label" for="booking-add-client">Client name</label>
           <input class="ad-input" id="booking-add-client" type="text" autocomplete="off" maxlength="120">
+        </div>
+        <div>
+          <label class="ad-label" for="booking-add-email">Client email</label>
+          <input class="ad-input" id="booking-add-email" type="email" autocomplete="email" maxlength="254">
+        </div>
+        <div>
+          <label class="ad-label" for="booking-add-phone">Client phone</label>
+          <input class="ad-input" id="booking-add-phone" type="tel" autocomplete="tel" maxlength="24">
         </div>
         <div>
           <label class="ad-label" for="booking-add-package">Tour package</label>
@@ -227,10 +243,16 @@ requireAdminPage();
   <script src="../../js/admin-bookings.js" defer></script>
   <script>
     window.addEventListener("DOMContentLoaded", function () {
-      /* Hands the saved tour packages to the Bookings script once all scripts have loaded. */
-      if (window.TTAdminBookings && window.TTAdmin && window.TTAdmin.data) {
-        window.TTAdminBookings.render(window.TTAdmin.data.getPackages());
-      }
+      /* Waits for the database and package APIs before showing the booking tools. */
+      window.TTAdmin.data.ready
+        .then(function () { return window.TTAdmin.data.loadPackages(); })
+        .then(function (packages) {
+          window.TTAdminAvailability.render(packages);
+          window.TTAdminBookings.render(packages);
+        })
+        .catch(function (error) {
+          window.TTAdmin.ui.toast(error.message || "Booking data could not be loaded.", true);
+        });
       /* Lets keyboard users sort: Enter or Space on a column heading acts like a click. */
       document.querySelectorAll(".bookings-table th[data-sort]").forEach(function (th) {
         th.addEventListener("keydown", function (event) {

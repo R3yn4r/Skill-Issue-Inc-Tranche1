@@ -1,6 +1,6 @@
 /* Bookings page (#/admin-bookings): summary strip, filters, table, detail dialog, and booking creation.
    Rendered inside view-admin-bookings in index.html.
-   Depends on: window.TTAdminBookingsData (admin-data.js),
+   Depends on: window.TTAdmin.data (admin-data.js),
                window.TTAdminAvailability (admin-availability.js). */
 (function () {
   "use strict";
@@ -23,12 +23,12 @@
     return document.getElementById(id);
   }
 
-  /* Returns the shared bookings-data API, throwing if unavailable. */
+  /* Returns the shared database API, throwing if unavailable. */
   function data() {
-    if (!window.TTAdminBookingsData) {
+    if (!window.TTAdmin || !window.TTAdmin.data) {
       throw new Error("Booking data is unavailable.");
     }
-    return window.TTAdminBookingsData;
+    return window.TTAdmin.data;
   }
 
   /* Escapes a value for safe insertion into HTML. Used wherever innerHTML is built. */
@@ -72,23 +72,14 @@
     return pkg ? (pkg.packageCode || pkg.package_code || packageId(pkg)) : fallback;
   }
 
-  /* Returns the per-person base price as a number, or null if unavailable. */
-  function packagePrice(pkg) {
-    if (!pkg) { return null; }
-    var rawPrice = pkg.price !== undefined ? pkg.price : pkg.base_price;
-    if (rawPrice === null || rawPrice === "") { return null; }
-    var price = Number(rawPrice);
-    return Number.isFinite(price) && price >= 0 ? price : null;
-  }
-
   /* =========================================================
      Booking helpers
      ========================================================= */
 
   /* Calculates the total for a booking, using the live package price when available. */
   function totalFor(booking, pkg) {
-    var price = packagePrice(pkg);
-    return price === null ? booking.total : price * booking.guests;
+    var total = Number(booking.total);
+    return Number.isFinite(total) && total >= 0 ? total : 0;
   }
 
   /* Formats a number as Philippine peso, e.g. ₱25,000. */
@@ -308,6 +299,10 @@
     reference.textContent = booking.reference;
     clientCell.appendChild(client);
     clientCell.appendChild(reference);
+    var customerType = document.createElement("p");
+    customerType.className = "ad-cell-sub";
+    customerType.textContent = booking.customerType || "Guest";
+    clientCell.appendChild(customerType);
     row.appendChild(clientCell);
 
     var packageCell = document.createElement("td");
@@ -558,12 +553,12 @@
     select.disabled = activePackages.length === 0;
   }
 
-  /* Handles the Add Booking form submission.
-     Validates required fields, writes a new booking via TTAdminBookingsData.createBooking,
-     then closes the dialog and refreshes the view. */
-  function addBooking(event) {
+  /* Handles the Add Booking form submission and refreshes the view after the server saves it. */
+  async function addBooking(event) {
     event.preventDefault();
     var client = byId("booking-add-client").value.trim();
+    var email = byId("booking-add-email").value.trim();
+    var phone = byId("booking-add-phone").value.trim();
     var pkg = packageFor(byId("booking-add-package").value);
     var travelDate = byId("booking-add-date").value;
     var guestsValue = byId("booking-add-guests").value.trim();
@@ -574,6 +569,10 @@
 
     if (!client) {
       errorBox.textContent = "Enter the client name.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      errorBox.textContent = "Enter a valid client email address.";
+    } else if (!phone) {
+      errorBox.textContent = "Enter the client's phone number.";
     } else if (!pkg) {
       errorBox.textContent = "Select a tour package first.";
     } else if (!travelDate) {
@@ -588,17 +587,16 @@
       return;
     }
 
-    var price = packagePrice(pkg);
-    var total = price === null ? 0 : price * guests;
     var submit = byId("booking-add-submit");
     submit.disabled = true;
     try {
-      data().createBooking({
+      await data().createBooking({
         client: client,
+        email: email,
+        phone: phone,
         packageId: packageId(pkg),
         travelDate: travelDate,
-        guests: guests,
-        total: total
+        guests: guests
       });
       byId("booking-add-dialog").close();
       byId("booking-add-form").reset();
@@ -650,9 +648,13 @@
 
     var pkg = packageFor(booking.packageId);
     byId("detail-client").textContent = booking.client;
-    byId("detail-reference").textContent = booking.reference;
+    byId("detail-reference").textContent = booking.reference + " · " +
+      (booking.customerType || "Guest");
     byId("detail-package").textContent =
       packageName(pkg) + " · " + (packageNation(pkg) || "—") + " · " + packageCode(pkg, booking.packageId);
+    byId("detail-customer-type").textContent = booking.customerType || "Guest";
+    byId("detail-email").textContent = booking.email || "—";
+    byId("detail-phone").textContent = booking.phone || "—";
     byId("detail-date").textContent = formatDate(booking.travelDate, true);
     byId("detail-guests").textContent = String(booking.guests);
     byId("detail-total").textContent = formatPeso(totalFor(booking, pkg));
@@ -665,13 +667,17 @@
     var isTerminal = booking.bookingStatus === "Rejected" ||
                      booking.bookingStatus === "Cancelled" ||
                      booking.bookingStatus === "Completed";
-    byId("detail-reject").disabled    = isTerminal;
+    byId("detail-reject").disabled    = booking.bookingStatus !== "Pending";
     byId("detail-confirm").disabled   = booking.bookingStatus === "Confirmed" || isTerminal;
-    byId("detail-paid").disabled      = booking.bookingStatus !== "Confirmed" || booking.paymentStatus === "Paid";
+    byId("detail-paid").disabled      = !["Confirmed", "Completed"].includes(booking.bookingStatus) ||
+      booking.paymentStatus === "Paid";
     var cancelBtn = byId("detail-cancel-booking");
     var completeBtn = byId("detail-complete");
     if (cancelBtn)  { cancelBtn.disabled  = isTerminal; }
-    if (completeBtn){ completeBtn.disabled = booking.bookingStatus !== "Confirmed"; }
+    if (completeBtn) {
+      completeBtn.disabled = booking.bookingStatus !== "Confirmed" ||
+        booking.travelDate > new Date().toISOString().slice(0, 10);
+    }
 
     if (!byId("booking-detail-dialog").open) {
       byId("booking-detail-dialog").showModal();
@@ -680,9 +686,9 @@
 
   /* Saves a partial update to the currently open booking and refreshes the view.
      changes is a plain object merged into the stored booking record. */
-  function updateSelected(changes) {
+  async function updateSelected(changes) {
     try {
-      data().updateBooking(selectedReference, changes);
+      await data().updateBooking(selectedReference, changes);
       render();
       openDetail(selectedReference);
       showToast("Booking updated.");
@@ -733,12 +739,12 @@
 
   /* Deletes the currently open booking after user confirmation.
      Closes the dialog and re-renders the table. */
-  function deleteSelected() {
+  async function deleteSelected() {
     confirmAction(
       "Delete this booking? This cannot be undone.",
-      function () {
+      async function () {
         try {
-          data().deleteBooking(selectedReference);
+          await data().deleteBooking(selectedReference);
           byId("booking-detail-dialog").close();
           render();
           showToast("Booking deleted.");

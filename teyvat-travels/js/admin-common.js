@@ -141,6 +141,45 @@
     sync(false);
   }
 
+  /* Signs out the admin through the session API and then opens the sign-in page. */
+  function initLogout() {
+    const links = Array.from(document.querySelectorAll(".ad-user__link--quiet"));
+    links.forEach(function (link) {
+      link.addEventListener("click", async function (event) {
+        event.preventDefault();
+        try {
+          const meResponse = await fetch("../../api/auth/me.php", {
+            method: "GET",
+            credentials: "same-origin",
+            headers: { Accept: "application/json" }
+          });
+          const meResult = await meResponse.json();
+          const token = meResult && meResult.data ? meResult.data.csrf_token : "";
+          if (!meResponse.ok || !token) {
+            throw new Error("Logout could not be initialized.");
+          }
+          const response = await fetch("../../api/auth/logout.php", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json",
+              "X-CSRF-Token": token
+            },
+            body: "{}"
+          });
+          const result = await response.json();
+          if (!response.ok || !result || result.ok !== true) {
+            throw new Error(result && result.error ? result.error : "Sign out could not be completed.");
+          }
+          window.location.href = link.href;
+        } catch (error) {
+          toast(error.message || "Sign out could not be completed. Please try again.", true);
+        }
+      });
+    });
+  }
+
   /* ------------------------------------------------------------------
      4. Top bar search: packages, bookings and clients in one list
      ------------------------------------------------------------------ */
@@ -149,41 +188,6 @@
     const list = document.getElementById("ad-search-results");
     if (!input || !list) {
       return;
-    }
-
-    /* Calls the server logout endpoint for every Sign out link on an admin page. */
-    function initLogout() {
-      const links = Array.from(document.querySelectorAll(".ad-user__link--quiet"));
-      links.forEach(function (link) {
-        link.addEventListener("click", async function (event) {
-          event.preventDefault();
-          try {
-            const meResponse = await fetch("../../api/auth/me.php", {
-              method: "GET",
-              credentials: "same-origin",
-              headers: { Accept: "application/json" }
-            });
-            const meResult = await meResponse.json();
-            const token = meResult && meResult.data ? meResult.data.csrf_token : "";
-            if (!token) {
-              throw new Error("Logout could not be initialized.");
-            }
-            await fetch("../../api/auth/logout.php", {
-              method: "POST",
-              credentials: "same-origin",
-              headers: {
-                Accept: "application/json",
-                "Content-Type": "application/json",
-                "X-CSRF-Token": token
-              },
-              body: "{}"
-            });
-          } catch (error) {
-            /* The browser will still leave the protected page via the sign-in link. */
-          }
-          window.location.href = link.href;
-        });
-      });
     }
 
     let items = [];

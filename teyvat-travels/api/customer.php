@@ -139,6 +139,9 @@ function handleCustomerRequest(): void
 
     if ($method === 'GET' && $action === 'bookings') {
         $filter = $_GET['filter'] ?? 'all';
+        if (!is_string($filter) || !in_array($filter, ['all', 'upcoming', 'past', 'cancelled'], true)) {
+            jsonResponse(false, null, 'Booking filter is invalid.', 422);
+        }
         $where = 'b.user_id = :user_id';
         $params = ['user_id' => (int) $session['user_id']];
         if ($filter === 'upcoming') {
@@ -170,16 +173,26 @@ function handleCustomerRequest(): void
         if ($id === false || $id < 1) {
             jsonResponse(false, null, 'A valid booking id is required.', 422);
         }
+        $departureLookup = $pdo->prepare(
+            'SELECT departure_id FROM bookings WHERE id = :id AND user_id = :user_id'
+        );
+        $departureLookup->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
+        $departureId = $departureLookup->fetchColumn();
+        if ($departureId === false) {
+            jsonResponse(false, null, 'Booking not found.', 404);
+        }
         $pdo->beginTransaction();
+        $departureLock = $pdo->prepare(
+            'SELECT id FROM departures WHERE id = :id FOR UPDATE'
+        );
+        $departureLock->execute(['id' => (int) $departureId]);
         $statement = $pdo->prepare(
-            'SELECT b.id, b.booking_status, d.travel_date
-             FROM bookings b JOIN departures d ON d.id = b.departure_id
-             WHERE b.id = :id AND b.user_id = :user_id
-             FOR UPDATE'
+            'SELECT booking_status FROM bookings
+             WHERE id = :id AND user_id = :user_id FOR UPDATE'
         );
         $statement->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
         $booking = $statement->fetch();
-        if (!$booking) {
+        if (!$departureLock->fetch() || !$booking) {
             $pdo->rollBack();
             jsonResponse(false, null, 'Booking not found.', 404);
         }
@@ -189,11 +202,9 @@ function handleCustomerRequest(): void
         }
         $dateCheck = $pdo->prepare(
             'SELECT CASE WHEN DATEDIFF(travel_date, CURDATE()) > 3 THEN 1 ELSE 0 END
-             FROM departures WHERE id = (
-               SELECT departure_id FROM bookings WHERE id = :id
-             )'
+             FROM departures WHERE id = :id'
         );
-        $dateCheck->execute(['id' => $id]);
+        $dateCheck->execute(['id' => (int) $departureId]);
         if (!$dateCheck->fetchColumn()) {
             $pdo->rollBack();
             jsonResponse(false, null, 'Bookings can only be cancelled more than 3 days before departure.', 409);
@@ -225,9 +236,25 @@ function handleCustomerRequest(): void
         $profile->execute(['id' => (int) $session['user_id']]);
         $profileRow = $profile->fetch();
         $bookingReference = null;
-        if (isset($input['booking_reference']) && is_string($input['booking_reference'])) {
+        if (array_key_exists('booking_reference', $input)) {
+            if (!is_string($input['booking_reference']) ||
+                mb_strlen($input['booking_reference'], 'UTF-8') > 32) {
+                jsonResponse(false, null, 'Booking reference is invalid.', 422);
+            }
             $bookingReference = trim($input['booking_reference']);
-            if ($bookingReference === '') {
+            if ($bookingReference !== '') {
+                $bookingCheck = $pdo->prepare(
+                    'SELECT id FROM bookings
+                     WHERE reference = :reference AND user_id = :user_id'
+                );
+                $bookingCheck->execute([
+                    'reference' => $bookingReference,
+                    'user_id' => (int) $session['user_id'],
+                ]);
+                if (!$bookingCheck->fetch()) {
+                    jsonResponse(false, null, 'That booking reference was not found on your account.', 404);
+                }
+            } else {
                 $bookingReference = null;
             }
         }

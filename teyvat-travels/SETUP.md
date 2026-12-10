@@ -43,6 +43,31 @@ Open **http://localhost/teyvat-travels/** through Apache. The homepage and natio
 dialogs request active packages and departure dates from `api/packages.php`.
 
 Do not use VS Code Live Server for this project: it does not execute PHP endpoints.
-The Phase 1 admin package list and mutations require an admin session; real admin login and
-authorization are being added in Phase 2, so those operations are not usable from the
-current demo sign-in yet.
+Use `html/signin.html` for the protected admin sign-in and `html/customer-signin.html` for
+customer registration and sign-in. Admin booking, availability, inquiry, dashboard and
+payment views require a server-side admin session. Customer account pages require a
+server-side customer session.
+
+Booking requests are stored by `api/bookings.php`; the server calculates prices and locks
+departure rows while checking capacity. Admin mutations require a CSRF token from the
+authenticated session and are authorized by server-side role checks.
+
+## 6. Phase 4 smoke checks
+
+1. Sign in as an admin, then open the Bookings, Availability, Inquiries, Payments and
+   Dashboard views; each should load records from MySQL/MariaDB.
+2. In Availability, create a future departure. Edit its capacity and mark/unmark it as
+   unavailable; a capacity below its Pending plus Confirmed guest count must be rejected.
+3. On a nation page, submit a guest booking for an available date. Confirm it appears in
+   the admin Bookings view with a server-generated reference and a `Guest` label.
+4. Sign in as a customer and submit another booking; the admin view should label it
+   `Registered customer`.
+5. Confirm a Pending booking, then try to confirm another booking when capacity is full.
+   The server must reject the change. Cancel or reject a booking and verify its held seats
+   become available again.
+6. Record payment for a Confirmed or Completed booking and verify its recorded date and
+   status in the Payments view.
+7. Save a reply draft, mark an inquiry Responded, close it, and reopen it. The site stores
+   the reply; opening the mail link is still a separate manual action and does not send email.
+8. For the last available seat, submit two booking requests at nearly the same time. Only
+   one may succeed.

@@ -1,5 +1,4 @@
-/* Booking panel for the nation pages. Package details and departure availability come from the API;
-   this phase still keeps the booking itself as a non-persisted concept. */
+/* Booking panel for nation pages. Package data and booking requests are handled by the PHP API. */
 (function () {
   "use strict";
 
@@ -25,18 +24,22 @@
     },
     review: {
       title: "Review your booking",
-      subtitle: "Check the details below. This is a fan-made concept, so nothing is sent or charged."
+      subtitle: "Check the details below before sending your booking request."
     },
     done: {
-      title: "Booking concept complete",
-      subtitle: "Thanks for planning an expedition with us."
+      title: "Booking request received",
+      subtitle: "Your request is saved and is awaiting confirmation."
     }
   };
 
   const state = {
     key: "mondstadt",
     travellers: DEFAULT_TRAVELLERS,
-    view: "form"
+    view: "form",
+    csrfToken: "",
+    currentUser: null,
+    selectedDepartureId: null,
+    submitting: false
   };
 
   let lastTrigger = null;
@@ -128,7 +131,7 @@
                   <div class="bk-field">
                     <label class="bk-check">
                       <input type="checkbox" id="bk-ack" name="ack" required>
-                      <span>I understand this is a fan-made booking concept and no real booking or payment will be made.</span>
+                      <span>I understand this request is subject to confirmation by Teyvat Travels.</span>
                     </label>
                     <p class="bk-error" id="bk-ack-error" hidden></p>
                   </div>
@@ -175,8 +178,8 @@
 
           <footer class="bk-foot">
             <div class="bk-foot__note" data-bk-views="form review">
-              <p class="bk-foot__label">Fan-made booking concept</p>
-              <p>No real booking or payment will be made.</p>
+              <p class="bk-foot__label">Booking request</p>
+              <p>Your trip is not confirmed until the team reviews your request.</p>
             </div>
             <div class="bk-foot__actions" data-bk-views="form">
               <button class="bk-btn bk-btn--ghost" type="button" data-bk-cancel>Cancel</button>
@@ -184,7 +187,7 @@
             </div>
             <div class="bk-foot__actions" data-bk-views="review">
               <button class="bk-btn bk-btn--ghost" type="button" data-bk-edit>Edit details</button>
-              <button class="bk-btn bk-btn--primary" type="button" data-bk-confirm>Confirm booking concept</button>
+              <button class="bk-btn bk-btn--primary" type="button" data-bk-confirm>Send booking request</button>
             </div>
             <div class="bk-foot__actions" data-bk-views="done">
               <button class="bk-btn bk-btn--primary" type="button" data-bk-done>Close</button>
@@ -448,21 +451,69 @@
     els.title.focus({ preventScroll: true });
   }
 
-  /* Completes the concept and shows the confirmation message. */
-  function handleConfirm() {
+  /* Creates the booking with server-validated availability and displays its saved reference. */
+  async function handleConfirm() {
     const pkg = PACKAGES[state.key];
-    els.doneMessage.textContent = "Thank you, " + els.first.value.trim() + "! Your " + pkg.name +
-      " expedition for " + state.travellers + " " + travellerWord(state.travellers) +
-      ", departing " + formatDate(els.date.value) + ", is complete as a concept. " +
-      "Nothing was booked, charged, or sent anywhere, because Teyvat Travels is a fan-made project.";
-    setView("done");
-    els.title.focus({ preventScroll: true });
+    const confirmButton = overlay.querySelector("[data-bk-confirm]");
+    if (!pkg || !state.selectedDepartureId || state.submitting) {
+      showPackageError("Choose an available departure date before sending your request.");
+      return;
+    }
+    state.submitting = true;
+    confirmButton.disabled = true;
+    els.apiError.hidden = true;
+    const payload = {
+      package_id: pkg.id,
+      departure_id: state.selectedDepartureId,
+      guests: state.travellers,
+      notes: els.notes.value.trim()
+    };
+    if (!state.currentUser) {
+      payload.guest_name = els.first.value.trim() + " " + els.last.value.trim();
+      payload.email = els.email.value.trim();
+      payload.phone = els.phone.value.trim();
+    } else if (!state.currentUser.phone) {
+      payload.phone = els.phone.value.trim();
+    }
+
+    try {
+      const response = await fetch("../../api/bookings.php?action=create", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "X-CSRF-Token": state.csrfToken
+        },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      if (!response.ok || !result || result.ok !== true) {
+        throw new Error(result && result.error ? result.error : "Your booking request could not be saved.");
+      }
+      const saved = result.data;
+      els.doneMessage.textContent = "Thank you, " + saved.guest_name +
+        "! Your request for " + pkg.name + " on " + formatDate(saved.travel_date) +
+        " has been saved as " + saved.reference + ". The total is " + formatPeso(saved.total_price) +
+        " and the status is Pending." + (!state.currentUser
+          ? " Create an account to manage this and future bookings."
+          : "");
+      setView("done");
+      els.title.focus({ preventScroll: true });
+    } catch (error) {
+      setView("form");
+      showPackageError(error.message || "Your booking request could not be saved.");
+    } finally {
+      state.submitting = false;
+      confirmButton.disabled = false;
+    }
   }
 
   /* Clears every field and returns the dialog to its first step. */
   function resetForm() {
     form.reset();
     state.travellers = DEFAULT_TRAVELLERS;
+    state.selectedDepartureId = null;
     validatedFields.forEach(function (field) {
       setFieldError(field, "");
     });
@@ -617,6 +668,7 @@
         title: packageRow.package_name,
         duration: packageRow.duration_days + " Days / " + packageRow.duration_nights + " Nights",
         price: Number(packageRow.base_price),
+        maxGroupSize: Number(packageRow.max_group_size),
         description: packageRow.description,
         stops: packageRow.stops,
         nextAvailableDates: packageRow.next_available_dates
@@ -645,6 +697,26 @@
       throw new Error("The package service returned an invalid package list.");
     }
     setPackageRows(rows);
+    const sessionResponse = await fetch("../../api/auth/me.php", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    });
+    const sessionResult = await sessionResponse.json();
+    if (!sessionResponse.ok || !sessionResult || sessionResult.ok !== true) {
+      throw new Error(sessionResult && sessionResult.error
+        ? sessionResult.error : "Your booking session could not be checked.");
+    }
+    state.csrfToken = sessionResult.data.csrf_token || "";
+    state.currentUser = sessionResult.data.authenticated &&
+      sessionResult.data.user && sessionResult.data.user.role === "customer"
+      ? sessionResult.data.user : null;
+    if (state.currentUser) {
+      const nameParts = String(state.currentUser.full_name || "").trim().split(/\s+/);
+      els.first.value = nameParts.shift() || "";
+      els.last.value = nameParts.join(" ");
+      els.email.value = state.currentUser.email || "";
+      els.phone.value = state.currentUser.phone || "";
+    }
     if (!PACKAGES[state.key]) {
       throw new Error("No active tour packages are available.");
     }
@@ -657,6 +729,7 @@
     if (!pkg) {
       return;
     }
+    state.selectedDepartureId = null;
     const existingSelect = byId("bk-date-select");
     if (existingSelect) { existingSelect.remove(); }
 
@@ -681,6 +754,7 @@
     upcoming.forEach(function (departure) {
       const option = document.createElement("option");
       option.value = departure.travel_date;
+      option.dataset.departureId = String(departure.id);
       const dateParts = departure.travel_date.split("-").map(Number);
       option.textContent = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
         .toLocaleDateString("en-PH", {
@@ -695,12 +769,14 @@
     els.date.hidden = true;
     els.date.disabled = false;
     els.date.value = "";
-    state.maxSlotsForDate = upcoming.length ? MAX_TRAVELLERS : 0;
+    state.maxSlotsForDate = upcoming.length
+      ? Math.min(MAX_TRAVELLERS, pkg.maxGroupSize) : 0;
     dateSelect.addEventListener("change", function () {
       els.date.value = dateSelect.value;
       const selected = dateSelect.options[dateSelect.selectedIndex];
+      state.selectedDepartureId = Number(selected.dataset.departureId);
       const remaining = parseInt(selected.dataset.remaining, 10);
-      state.maxSlotsForDate = Math.min(remaining, MAX_TRAVELLERS);
+      state.maxSlotsForDate = Math.min(remaining, MAX_TRAVELLERS, pkg.maxGroupSize);
       if (state.travellers > state.maxSlotsForDate) {
         state.travellers = state.maxSlotsForDate;
       }

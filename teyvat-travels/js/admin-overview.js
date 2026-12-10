@@ -1,174 +1,101 @@
-/* Overview page (admin-dashboard.php): fills the summary cards, recent booking requests,
-   the "Needs your attention" list and upcoming departures. */
+/* Loads SQL-computed dashboard totals and recent activity for the admin overview. */
 (function () {
   "use strict";
 
   const data = window.TTAdmin.data;
   const el = window.TTAdmin.ui.el;
+  const toast = window.TTAdmin.ui.toast;
 
-  const RECENT_LIMIT = 5;
-  const DEPARTURE_LIMIT = 3;
-
-  const bookings = data.getBookings();
-  const inquiries = data.getInquiries();
-  let packages = [];
-
-  /* Sets the text of an element by id, if it exists on the page. */
+  /* Sets visible dashboard copy without inserting untrusted HTML. */
   function setText(id, value) {
     const node = document.getElementById(id);
     if (node) {
-      node.textContent = value;
+      node.textContent = String(value);
     }
   }
 
-  /* Returns the CSS modifier class for a status pill. */
+  /* Returns a status pill class for the overview's recent booking rows. */
   function pillClass(status) {
     if (status === "Pending") {
       return "ad-pill ad-pill--pending";
     }
-    if (status === "Rejected") {
+    if (status === "Rejected" || status === "Cancelled") {
       return "ad-pill ad-pill--bad";
     }
     return "ad-pill";
   }
 
-  /* Counts bookings with a given booking status. */
-  function countStatus(status) {
-    return bookings.filter(function (booking) {
-      return booking.booking_status === status;
-    }).length;
+  /* Renders the four overview summary values and attention counts from SQL totals. */
+  function renderStats(summary) {
+    setText("ov-pending", summary.pendingBookings);
+    setText("ov-confirmed", summary.confirmedBookings);
+    setText("ov-inquiries", summary.newInquiries);
+    setText("ov-payments", data.formatPeso(summary.paidTotal));
+    setText("ov-payments-note", "Across " + summary.paidBookings + " paid " +
+      (summary.paidBookings === 1 ? "booking" : "bookings"));
+    setText("ov-attn-pending", summary.pendingBookings);
+    setText("ov-attn-inquiries", summary.newInquiries);
+    setText("ov-attn-payment", summary.awaitingPayment);
   }
 
-  /* Looks up the nation of a package code, such as MOND-01 giving Mondstadt. */
-  function nationOf(code) {
-    const pkg = packages.find(function (item) {
-      return item.package_code === code;
-    });
-    return pkg ? pkg.nation : code;
-  }
-
-  /* ---------- Summary cards ---------- */
-  function renderStats() {
-    const pending = countStatus("Pending");
-    const newInquiries = inquiries.filter(function (item) {
-      return item.inquiry_status === "New";
-    }).length;
-    const paid = bookings.filter(function (booking) {
-      return booking.payment_status === "Paid";
-    });
-    const total = paid.reduce(function (sum, booking) {
-      return sum + booking.total_price;
-    }, 0);
-    /* A confirmed booking that has not been paid yet. */
-    const awaitingPayment = bookings.filter(function (booking) {
-      return booking.booking_status === "Confirmed" && booking.payment_status === "Pending";
-    }).length;
-
-    setText("ov-pending", pending);
-    setText("ov-confirmed", countStatus("Confirmed"));
-    setText("ov-inquiries", newInquiries);
-    setText("ov-payments", data.formatPeso(total));
-    setText("ov-payments-note", "Across " + paid.length + " paid " + (paid.length === 1 ? "booking" : "bookings"));
-
-    setText("ov-attn-pending", pending);
-    setText("ov-attn-inquiries", newInquiries);
-    setText("ov-attn-payment", awaitingPayment);
-  }
-
-  /* ---------- Recent booking requests ---------- */
-  function renderRecent() {
+  /* Renders the five newest database bookings, including guest/customer classification. */
+  function renderRecent(bookings) {
     const body = document.getElementById("ov-recent");
-    if (!body) {
-      return;
-    }
-
-    /* The newest reference number is the most recent request. */
-    const recent = bookings.slice().sort(function (a, b) {
-      return a.reference < b.reference ? 1 : -1;
-    }).slice(0, RECENT_LIMIT);
-
     body.textContent = "";
-    recent.forEach(function (booking) {
+    bookings.forEach(function (booking) {
       const row = document.createElement("tr");
-
       const client = el("td", "ad-td-main");
       client.appendChild(el("p", "ad-cell-strong", booking.client));
-      client.appendChild(el("p", "ad-cell-sub", booking.reference));
+      client.appendChild(el("p", "ad-cell-sub",
+        booking.reference + " · " + booking.customerType));
       row.appendChild(client);
-
-      const nation = el("td", "", nationOf(booking.package_code));
+      const nation = el("td", "", booking.nation);
       nation.dataset.label = "Nation";
       row.appendChild(nation);
-
-      const date = el("td", "ad-cell-small", data.formatDate(booking.travel_date));
+      const date = el("td", "ad-cell-small", data.formatDate(booking.travelDate));
       date.dataset.label = "Travel date";
       row.appendChild(date);
-
       const status = el("td");
       status.dataset.label = "Status";
-      status.appendChild(el("span", pillClass(booking.booking_status), booking.booking_status));
+      status.appendChild(el("span", pillClass(booking.bookingStatus), booking.bookingStatus));
       row.appendChild(status);
-
       body.appendChild(row);
     });
-
     setText("ov-recent-note", bookings.length
-      ? "Showing " + recent.length + " of " + bookings.length + " booking requests"
+      ? "Showing the " + bookings.length + " most recent booking requests."
       : "No booking requests yet.");
   }
 
-  /* ---------- Next departures with capacity bars ---------- */
-  function renderDepartures() {
+  /* Renders three upcoming departures using each departure's actual capacity. */
+  function renderDepartures(departures) {
     const list = document.getElementById("ov-departures");
-    if (!list) {
-      return;
-    }
-
-    /* Show upcoming dates first, or the earliest scheduled dates if none are upcoming. */
-    const all = data.getDepartures();
-    const today = data.todayISO();
-    const upcoming = all.filter(function (item) {
-      return item.travel_date >= today;
-    });
-    const chosen = (upcoming.length > 0 ? upcoming : all).slice(0, DEPARTURE_LIMIT);
-
     list.textContent = "";
-    chosen.forEach(function (item) {
-      const pkg = packages.find(function (entry) {
-        return entry.package_code === item.package_code;
-      });
-      if (!pkg) {
-        return;
-      }
-
-      const percent = Math.min(100, Math.round((item.confirmed / pkg.max_group_size) * 100));
+    departures.forEach(function (item) {
+      const percent = item.capacity > 0
+        ? Math.min(100, Math.round((item.held / item.capacity) * 100)) : 0;
       const row = document.createElement("li");
-
       const meta = el("div", "ad-dep__meta");
       const left = el("div");
-      left.appendChild(el("p", "ad-dep__date", data.formatDate(item.travel_date, false)));
-      left.appendChild(el("p", "ad-dep__name", pkg.nation));
+      left.appendChild(el("p", "ad-dep__date", data.formatDate(item.travelDate, false)));
+      left.appendChild(el("p", "ad-dep__name", item.packageName + " · " + item.nation));
       meta.appendChild(left);
-      meta.appendChild(el("p", "ad-dep__count", item.confirmed + " / " + pkg.max_group_size + " confirmed"));
+      meta.appendChild(el("p", "ad-dep__count", item.held + " / " + item.capacity + " held"));
       row.appendChild(meta);
-
       const bar = el("div", "ad-bar");
       bar.setAttribute("role", "img");
-      bar.setAttribute("aria-label", percent + " percent of seats confirmed");
+      bar.setAttribute("aria-label", percent + " percent of seats held");
       const fill = el("span", "ad-bar__fill" + (percent >= 100 ? " ad-bar__fill--full" : ""));
       fill.style.width = percent + "%";
       bar.appendChild(fill);
       row.appendChild(bar);
-
       list.appendChild(row);
     });
-
-    setText("ov-departures-note", chosen.length
+    setText("ov-departures-note", departures.length
       ? "Seat availability for scheduled departures."
       : "No departures scheduled yet.");
   }
 
-  /* ---------- Today's date in the page header ---------- */
+  /* Displays today's date in the admin dashboard heading. */
   function renderDate() {
     const now = new Date();
     const text = String(now.getDate()).padStart(2, "0") + " " +
@@ -176,20 +103,24 @@
     setText("ov-today", "Today · " + text);
   }
 
-  /* Loads packages for the nation summary without maintaining a browser-side catalog copy. */
-  async function loadPackageData() {
+  /* Fetches the protected dashboard response and draws its SQL-derived sections. */
+  async function loadDashboard() {
     try {
-      packages = await window.TTPackagesApi.list(true);
-      renderRecent();
-      renderDepartures();
+      await data.ready;
+      const result = await data.request("dashboard.php");
+      renderStats(result.summary);
+      renderRecent(result.recentBookings);
+      renderDepartures(result.upcomingDepartures);
     } catch (error) {
-      window.TTAdmin.ui.toast(error.message || "Packages could not be loaded.", true);
+      toast(error.message || "The admin dashboard could not be loaded.", true);
     }
   }
 
-  renderDate();
-  renderStats();
-  renderRecent();
-  renderDepartures();
-  loadPackageData();
+  /* Starts the database-backed admin overview after shared session data is ready. */
+  function initialize() {
+    renderDate();
+    loadDashboard();
+  }
+
+  initialize();
 })();

@@ -14,10 +14,10 @@
   }
 
   function data() {
-    if (!window.TTAdminBookingsData) {
+    if (!window.TTAdmin || !window.TTAdmin.data) {
       throw new Error("Booking data is unavailable.");
     }
-    return window.TTAdminBookingsData;
+    return window.TTAdmin.data;
   }
 
   function packageId(pkg) {
@@ -316,7 +316,7 @@
       render();
     });
     byId("payments-download-csv").addEventListener("click", downloadCsv);
-    byId("payment-record-button").addEventListener("click", function () {
+    byId("payment-record-button").addEventListener("click", async function () {
       var booking = bookings.find(function (item) {
         return item.reference === selectedReference;
       });
@@ -325,14 +325,11 @@
           booking.paymentStatus === "Paid") {
         return;
       }
-      if (!window.confirm("Record this confirmed booking as paid? This updates a local status only; no payment is processed or verified.")) {
+      if (!window.confirm("Record this booking as paid? This records an administrative status only; no payment is processed or verified.")) {
         return;
       }
       try {
-        data().updateBooking(booking.reference, {
-          paymentStatus: "Paid",
-          paymentRecordedAt: new Date().toISOString()
-        });
+        await data().updateBooking(booking.reference, { paymentStatus: "Paid" });
         render();
         showToast("Payment status recorded. No payment was processed.", false);
       } catch (error) {

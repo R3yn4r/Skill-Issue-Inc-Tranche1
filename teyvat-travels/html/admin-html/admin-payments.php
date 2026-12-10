@@ -194,11 +194,19 @@ requireAdminPage();
   <div class="ad-toast" id="payments-toast" role="status" aria-live="polite"></div>
 
   <script src="../../js/packages-api.js" defer></script>
-  <script src="../../js/admin-data.js"></script>
-  <script src="../../js/admin-common.js"></script>
-  <script src="../../js/admin-payments.js"></script>
+  <script src="../../js/admin-data.js" defer></script>
+  <script src="../../js/admin-common.js" defer></script>
+  <script src="../../js/admin-payments.js" defer></script>
   <script>
-    window.TTAdminPayments.render(window.TTAdmin.data.getPackages());
+    window.addEventListener("DOMContentLoaded", function () {
+      /* Waits for the API-backed data before drawing the payment records view. */
+      window.TTAdmin.data.ready
+        .then(function () { return window.TTAdmin.data.loadPackages(); })
+        .then(function (packages) { window.TTAdminPayments.render(packages); })
+        .catch(function (error) {
+          window.TTAdmin.ui.toast(error.message || "Payment records could not be loaded.", true);
+        });
+    });
   </script>
 </body>
 </html>
