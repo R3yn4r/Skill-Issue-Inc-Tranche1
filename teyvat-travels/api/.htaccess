@@ -1,6 +1,6 @@
 Options -Indexes
 
-<FilesMatch "^(config|db|helpers)\.php$">
+<FilesMatch "^(?:config(?:\.local|\.example)?|db|helpers)\.php$">
   Require all denied
 </FilesMatch>
 

@@ -24,18 +24,85 @@ execute `database/seed.sql`. The schema creates and selects the `teyvat_travels`
 
 ## 4. Configure PHP
 
-Edit `api/config.php` to match your local database server:
+Copy `api/config.example.php` to `api/config.local.php`, then set the local host,
+database name, user and password. The local file is ignored by Git and must not be
+committed. The app reads it on the server; optional `TT_DB_HOST`, `TT_DB_NAME`,
+`TT_DB_USER` and `TT_DB_PASSWORD` environment variables override its values.
 
-- Host: `127.0.0.1`
-- Database: `teyvat_travels`
-- User/password: the account configured in Laragon (a default local install commonly uses
-  `root` with an empty password)
-- Charset: `utf8mb4`
+Use a dedicated account rather than MySQL `root`. In HeidiSQL, connected as a MySQL
+administrator, create the runtime and test accounts (replace each password placeholder
+with a different random password before running the SQL):
 
-Keep database credentials in this PHP file only; do not copy them into JavaScript or HTML.
-The `api/.htaccess` file blocks direct web access to the config and shared PHP files.
-For a deployed site, move configuration outside the web root and load it from a protected
-server-side path.
+```sql
+CREATE USER 'teyvat_app'@'127.0.0.1' IDENTIFIED BY '<unique-random-app-password>';
+GRANT SELECT, INSERT, UPDATE, DELETE ON teyvat_travels.* TO 'teyvat_app'@'127.0.0.1';
+
+CREATE DATABASE IF NOT EXISTS teyvat_travels_test
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'teyvat_test'@'127.0.0.1' IDENTIFIED BY '<different-random-test-password>';
+GRANT ALL PRIVILEGES ON teyvat_travels_test.* TO 'teyvat_test'@'127.0.0.1';
+
+ALTER USER 'root'@'localhost' IDENTIFIED BY '<different-random-root-password>';
+```
+
+Changing the root password may require updating Laragon's saved database connection.
+Do not use the test user for the app database or the app user for tests. The API blocks
+direct access to configuration files. For deployment, keep configuration outside the
+web root when possible and use HTTPS.
+
+## 4a. Isolated test database
+
+The app uses the database named in `api/config.local.php` unless `TT_ENV=test` is set.
+In test mode, `api/config.php` reads only `tests/config.test.local.php` and refuses any
+database name other than `teyvat_travels_test`. Create that ignored local file with the
+test account settings:
+
+```php
+<?php
+return [
+    'host' => '127.0.0.1',
+    'name' => 'teyvat_travels_test',
+    'user' => 'teyvat_test',
+    'password' => '<the-random-test-password>',
+    'charset' => 'utf8mb4',
+];
+```
+
+The test user has privileges only on `teyvat_travels_test.*`. The test runner drops and
+recreates tables only inside that existing database; it never creates or drops a
+database. It creates fresh random test passwords each run.
+
+Run the test suite from PowerShell in the repository root:
+
+```powershell
+& 'C:\laragon\bin\php\php-8.3.33-Win32-vs16-x64\php.exe' .\teyvat-travels\tests\run-all.php
+```
+
+To switch the Apache-served app to the test database manually, temporarily add this line
+to `teyvat-travels\.htaccess`:
+
+```apache
+SetEnv TT_ENV test
+```
+
+Remove that line to switch back to the normal `teyvat_travels` database. For PHP CLI,
+use `$env:TT_ENV='test'`; remove it with `Remove-Item Env:TT_ENV` when done. Do not point
+the test runner at a non-local URL or rename the test database.
+
+## 4b. Create the first admin
+
+The seed file no longer creates demo users. After configuring `api/config.local.php` and
+importing the normal schema and package seed, create the first administrator from a
+PowerShell terminal in the repository root:
+
+```powershell
+php .\teyvat-travels\database\create-admin.php
+```
+
+The CLI asks for an email and a password of at least 12 characters, confirms the
+password, hashes it with `password_hash()`, and refuses duplicate emails. Password input
+is hidden in supported terminals; if a terminal cannot hide it, enter it only in a
+private local console.
 
 ## 5. Open and verify
 
@@ -71,3 +138,6 @@ authenticated session and are authorized by server-side role checks.
    the reply; opening the mail link is still a separate manual action and does not send email.
 8. For the last available seat, submit two booking requests at nearly the same time. Only
    one may succeed.
+
+The automated write-flow and security checks are in `tests\run-all.php`. They reset only
+the test database and leave the normal database selection unchanged.

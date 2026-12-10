@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+teyvat-travels/api/config.local.php
+teyvat-travels/tests/config.test.local.php
+*.local.php
+*.log
+*.bak
+*.zip
+*.sql
+!teyvat-travels/database/*.sql
+teyvat-travels/_backup/
+teyvat-travels/logs/*
+!teyvat-travels/logs/.htaccess
+!teyvat-travels/logs/.gitkeep

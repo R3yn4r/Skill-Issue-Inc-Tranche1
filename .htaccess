@@ -1,0 +1,11 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule "(^|/)\.git(?:/|$)" - [F,NC,L]
+RewriteRule "^(?:(?:teyvat-travels/)?(?:tests|docs|_backup))(?:/|$)" - [F,NC,L]
+RewriteRule "(^|/)(?:\.gitignore|\.gitattributes)$" - [F,NC,L]
+RewriteRule "(^|/)\.env(?:\.[^/]+)?$" - [F,NC,L]
+RewriteRule "\.(?:md|txt|sql|log|bak|zip)$" - [F,NC,L]
+
+<FilesMatch "(?i)\.(?:md|txt|sql|log|bak|zip)$">
+  Require all denied
+</FilesMatch>

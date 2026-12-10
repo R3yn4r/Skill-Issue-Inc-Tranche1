@@ -3,6 +3,110 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
+/* Reads an optional JSON object for requests whose body is otherwise unused. */
+function readOptionalCustomerJsonInput(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+
+    try {
+        $input = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $exception) {
+        jsonResponse(false, null, 'The JSON request body is invalid.', 400);
+    }
+    if (!$input instanceof stdClass) {
+        jsonResponse(false, null, 'The JSON request body must be an object.', 400);
+    }
+    return get_object_vars($input);
+}
+
+/* Rejects supplied customer resource IDs unless they belong to the current session. */
+function guardCustomerResourceIds(PDO $pdo, int $userId, string $action, array $body = []): void
+{
+    $actionResources = [
+        'overview' => 'profile',
+        'profile' => 'profile',
+        'password' => 'profile',
+        'account' => 'profile',
+        'bookings' => 'booking',
+        'cancel-booking' => 'booking',
+        'inquiries' => 'inquiry',
+    ];
+    $defaultResource = $actionResources[$action] ?? 'profile';
+    $keyResources = [
+        'booking_id' => 'booking',
+        'inquiry_id' => 'inquiry',
+        'profile_id' => 'profile',
+        'user_id' => 'profile',
+    ];
+    $sources = [$_GET, $_POST, $body];
+    foreach ($sources as $source) {
+        if (array_key_exists('id', $source)) {
+            assertCustomerResourceOwner($pdo, $defaultResource, $userId, $source['id']);
+        }
+        foreach ($keyResources as $key => $resource) {
+            if (array_key_exists($key, $source)) {
+                assertCustomerResourceOwner($pdo, $resource, $userId, $source[$key]);
+            }
+        }
+    }
+
+    $pathInfo = $_SERVER['PATH_INFO'] ?? '';
+    if (!is_string($pathInfo) || $pathInfo === '') {
+        $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
+        $scriptPath = $_SERVER['SCRIPT_NAME'] ?? '';
+        if (is_string($requestPath) && is_string($scriptPath) &&
+            $scriptPath !== '' && strpos($requestPath, $scriptPath) === 0) {
+            $pathInfo = substr($requestPath, strlen($scriptPath));
+        }
+    }
+    if (is_string($pathInfo) && $pathInfo !== '') {
+        $segments = array_values(array_filter(explode('/', trim($pathInfo, '/')), static function (string $segment): bool {
+            return $segment !== '';
+        }));
+        $lastSegment = $segments ? end($segments) : false;
+        if (is_string($lastSegment) && ctype_digit($lastSegment)) {
+            $pathResource = $defaultResource;
+            $resourceSegment = count($segments) > 1
+                ? strtolower($segments[count($segments) - 2]) : '';
+            if (in_array($resourceSegment, ['booking', 'bookings'], true)) {
+                $pathResource = 'booking';
+            } elseif (in_array($resourceSegment, ['inquiry', 'inquiries'], true)) {
+                $pathResource = 'inquiry';
+            } elseif (in_array($resourceSegment, ['profile', 'account'], true)) {
+                $pathResource = 'profile';
+            }
+            assertCustomerResourceOwner($pdo, $pathResource, $userId, $lastSegment);
+        }
+    }
+}
+
+/* Uses the same 403 response for nonexistent and foreign customer resource IDs. */
+function assertCustomerResourceOwner(PDO $pdo, string $resource, int $userId, $value): void
+{
+    $id = filter_var($value, FILTER_VALIDATE_INT);
+    if ($id === false || $id < 1) {
+        jsonResponse(false, null, 'Forbidden', 403);
+    }
+    if ($resource === 'profile') {
+        if ((int) $id !== $userId) {
+            jsonResponse(false, null, 'Forbidden', 403);
+        }
+        return;
+    }
+
+    $table = $resource === 'booking' ? 'bookings' : 'inquiries';
+    $statement = $pdo->prepare(
+        'SELECT id FROM ' . $table . ' WHERE id = :id AND user_id = :user_id'
+    );
+    $statement->execute(['id' => (int) $id, 'user_id' => $userId]);
+    if (!$statement->fetch()) {
+        jsonResponse(false, null, 'Forbidden', 403);
+    }
+}
+
 /* Customer account overview and profile/booking/inquiry operations. */
 function handleCustomerRequest(): void
 {
@@ -15,6 +119,9 @@ function handleCustomerRequest(): void
     $pdo = database();
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
     $action = $_GET['action'] ?? 'overview';
+    $actionName = is_string($action) ? $action : '';
+    $input = $method === 'GET' ? readOptionalCustomerJsonInput() : [];
+    guardCustomerResourceIds($pdo, (int) $session['user_id'], $actionName, $input);
 
     if ($method === 'GET' && $action === 'overview') {
         $counts = $pdo->prepare(
@@ -69,6 +176,7 @@ function handleCustomerRequest(): void
     if ($method === 'PUT' && $action === 'profile') {
         requireCsrfToken();
         $input = readJsonInput();
+        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
         $fullName = requireString($input, 'full_name', 120, 'Full name');
         $email = requireValidEmail($input, 'email', 'Email');
         $phone = '';
@@ -105,6 +213,7 @@ function handleCustomerRequest(): void
     if ($method === 'PUT' && $action === 'password') {
         requireCsrfToken();
         $input = readJsonInput();
+        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
         $current = $input['current_password'] ?? null;
         $password = $input['new_password'] ?? null;
         if (!is_string($password) || strlen($password) < 8 || strlen($password) > 128 ||
@@ -127,6 +236,8 @@ function handleCustomerRequest(): void
 
     if ($method === 'DELETE' && $action === 'account') {
         requireCsrfToken();
+        $input = readOptionalCustomerJsonInput();
+        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
         $pdo->beginTransaction();
         $unlink = $pdo->prepare('UPDATE bookings SET user_id = NULL WHERE user_id = :id');
         $unlink->execute(['id' => (int) $session['user_id']]);
@@ -169,6 +280,7 @@ function handleCustomerRequest(): void
     if ($method === 'POST' && $action === 'cancel-booking') {
         requireCsrfToken();
         $input = readJsonInput();
+        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
         $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
         if ($id === false || $id < 1) {
             jsonResponse(false, null, 'A valid booking id is required.', 422);
@@ -179,7 +291,7 @@ function handleCustomerRequest(): void
         $departureLookup->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
         $departureId = $departureLookup->fetchColumn();
         if ($departureId === false) {
-            jsonResponse(false, null, 'Booking not found.', 404);
+            jsonResponse(false, null, 'Forbidden', 403);
         }
         $pdo->beginTransaction();
         $departureLock = $pdo->prepare(
@@ -194,7 +306,7 @@ function handleCustomerRequest(): void
         $booking = $statement->fetch();
         if (!$departureLock->fetch() || !$booking) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Booking not found.', 404);
+            jsonResponse(false, null, 'Forbidden', 403);
         }
         if (!in_array($booking['booking_status'], ['Pending', 'Confirmed'], true)) {
             $pdo->rollBack();
@@ -230,6 +342,7 @@ function handleCustomerRequest(): void
     if ($method === 'POST' && $action === 'inquiries') {
         requireCsrfToken();
         $input = readJsonInput();
+        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
         $subject = requireString($input, 'subject', 160, 'Subject');
         $message = requireString($input, 'message', 5000, 'Message');
         $profile = $pdo->prepare('SELECT full_name, email FROM users WHERE id = :id');

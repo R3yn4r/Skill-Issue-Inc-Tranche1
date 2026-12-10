@@ -1,0 +1,7 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule ^(?:database|tests|_backup)(?:/|$) - [F,NC,L]
+
+<FilesMatch "(^\.|\.sql$|(?:^|[._-])(?:bak|backup)(?:$|[._-]))">
+  Require all denied
+</FilesMatch>

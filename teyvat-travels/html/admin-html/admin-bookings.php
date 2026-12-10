@@ -247,7 +247,6 @@ requireAdminPage();
       window.TTAdmin.data.ready
         .then(function () { return window.TTAdmin.data.loadPackages(); })
         .then(function (packages) {
-          window.TTAdminAvailability.render(packages);
           window.TTAdminBookings.render(packages);
         })
         .catch(function (error) {

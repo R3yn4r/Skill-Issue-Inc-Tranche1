@@ -1,15 +1,5 @@
 USE teyvat_travels;
 
-INSERT INTO users (role, full_name, email, phone, password_hash) VALUES
-  ('admin', 'Teyvat Travels Admin', 'admin@teyvattravels.local', NULL,
-   '$2y$10$6/DkGbMo/onQYcEbRVqiu.sh4By7ncgM9itubHYwGktP3Y5eLvg5C'),
-  ('customer', 'Test Traveller', 'traveller@example.com', '+639171234567',
-   '$2y$10$gxVLqkq.5uDwNZpoALGbFO/zKVxtEgbLrkgNVBh9I4B6dU4XT8cEy')
-ON DUPLICATE KEY UPDATE
-  full_name = VALUES(full_name),
-  phone = VALUES(phone),
-  password_hash = VALUES(password_hash);
-
 INSERT INTO packages
   (code, nation, name, description, stops, days, nights, base_price,
    max_group, image, image_alt, accent, nation_link, badge, status)

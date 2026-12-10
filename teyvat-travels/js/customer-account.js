@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const root = new URL("../../", document.currentScript.src);
+  const root = new URL("../", document.currentScript.src);
   const page = document.body.dataset.custPage;
   let csrfToken = "";
   let meUser = null;

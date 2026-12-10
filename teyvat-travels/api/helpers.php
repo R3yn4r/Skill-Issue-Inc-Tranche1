@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+ini_set(
+    'error_log',
+    dirname(__DIR__) . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'php-errors.log'
+);
+
 /* Sends the standard JSON envelope and terminates the current API request. */
 function jsonResponse(bool $ok, $data = null, ?string $error = null, int $status = 200): void
 {
@@ -127,7 +134,11 @@ function requireCustomerPage(): array
 function logApiError(Throwable $exception): void
 {
     $message = '[' . date(DATE_ATOM) . '] ' . $exception . PHP_EOL;
-    error_log($message, 3, __DIR__ . '/api-errors.log');
+    error_log(
+        $message,
+        3,
+        dirname(__DIR__) . DIRECTORY_SEPARATOR . 'logs' . DIRECTORY_SEPARATOR . 'php-errors.log'
+    );
 }
 
 /* Sends a safe server-error response after logging the underlying exception. */

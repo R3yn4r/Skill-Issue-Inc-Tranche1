@@ -80,16 +80,16 @@ function createBooking(PDO $pdo, array $input, bool $adminCreated): void
         $departure = $departureQuery->fetch();
         if (!$departure) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'The selected departure was not found.', 404);
+            jsonResponse(false, ['field' => 'departure_id'], 'Invalid package or departure.', 422);
         }
         if ($departure['status'] !== 'Active') {
             $pdo->rollBack();
-            jsonResponse(false, null, 'This package is not currently available for booking.', 409);
+            jsonResponse(false, ['field' => 'package_id'], 'This package is not currently available for booking.', 422);
         }
         if ((int) $departure['is_unavailable'] === 1 ||
             $departure['travel_date'] <= date('Y-m-d')) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'The selected departure is no longer available.', 409);
+            jsonResponse(false, ['field' => 'departure_id'], 'Departure is in the past or unavailable.', 422);
         }
         if ($guests > (int) $departure['max_group']) {
             $pdo->rollBack();
