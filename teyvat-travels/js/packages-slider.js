@@ -36,9 +36,9 @@
   /* Centers the active slide on desktop and left-aligns it at narrower widths. */
   function positionSlide(slide) {
     const alignLeft = window.matchMedia("(max-width: 1100px)").matches;
-    const offset = alignLeft
-      ? -slide.offsetLeft
-      : (viewport.clientWidth - slide.offsetWidth) / 2 - slide.offsetLeft;
+    const offset = slides.length === 1 || !alignLeft
+      ? (viewport.clientWidth - slide.offsetWidth) / 2 - slide.offsetLeft
+      : -slide.offsetLeft;
 
     track.style.transform = "translate3d(" + offset + "px, 0, 0)";
   }
@@ -309,9 +309,11 @@
     /* Bind the one-time persistent listeners (no-op after first call). */
     initOnce();
 
-    /* Re-bind transitionend to the current track node (innerHTML replacement
-       removes all listeners from child nodes, including the old track). */
-    track.addEventListener("transitionend", handleTransitionEnd);
+    /* The track survives catalog re-renders, so bind its listener only once. */
+    if (!track.dataset.sliderTransitionBound) {
+      track.dataset.sliderTransitionBound = "1";
+      track.addEventListener("transitionend", handleTransitionEnd);
+    }
 
     /* Re-bind dot clicks to the freshly created dot buttons. */
     for (let index = 0; index < dots.length; index += 1) {

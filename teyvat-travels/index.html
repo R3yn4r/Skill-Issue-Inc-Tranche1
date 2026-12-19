@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="css/home-extra.css">
   <link rel="stylesheet" href="css/packages.css">
   <link rel="stylesheet" href="css/contact.css">
-  <link rel="stylesheet" href="css/layout-align.css">
+  <link rel="stylesheet" href="css/layout-align.css?v=package-filters-1">
   <link rel="stylesheet" href="css/customer.css">
 </head>
 <body class="home-page" id="top">
@@ -162,12 +162,32 @@
           <p class="hx-section-intro">Explore our guide collections and build a route that fits the way you travel.</p>
         </header>
         <div class="pk-carousel" role="region" aria-roledescription="carousel" aria-label="Seven nation tour packages" tabindex="0">
+          <div class="pk-filters">
+            <div class="pk-filter-group" role="group" aria-label="Filter packages by nation">
+              <button class="pk-filter-chip" type="button" data-nation="all" aria-pressed="true" style="--pk-chip-accent:#82d7bd">All</button>
+              <button class="pk-filter-chip" type="button" data-nation="Mondstadt" aria-pressed="false" style="--pk-chip-accent:#82d7bd">Mondstadt</button>
+              <button class="pk-filter-chip" type="button" data-nation="Liyue" aria-pressed="false" style="--pk-chip-accent:#e7bd69">Liyue</button>
+              <button class="pk-filter-chip" type="button" data-nation="Inazuma" aria-pressed="false" style="--pk-chip-accent:#c59bed">Inazuma</button>
+              <button class="pk-filter-chip" type="button" data-nation="Sumeru" aria-pressed="false" style="--pk-chip-accent:#a6d46c">Sumeru</button>
+              <button class="pk-filter-chip" type="button" data-nation="Fontaine" aria-pressed="false" style="--pk-chip-accent:#7ed9e7">Fontaine</button>
+              <button class="pk-filter-chip" type="button" data-nation="Natlan" aria-pressed="false" style="--pk-chip-accent:#ff936d">Natlan</button>
+              <button class="pk-filter-chip" type="button" data-nation="Snezhnaya" aria-pressed="false" style="--pk-chip-accent:#a6ddf3">Snezhnaya</button>
+            </div>
+            <label class="pk-sort-label" for="pk-sort">Sort by
+              <select class="pk-sort" id="pk-sort">
+                <option value="default">Default</option>
+                <option value="price-ascending">Price low to high</option>
+                <option value="price-descending">Price high to low</option>
+              </select>
+            </label>
+            <p class="pk-results-count" aria-live="polite">Loading packages...</p>
+          </div>
           <div class="pk-carousel__viewport">
             <div class="pk-carousel__track" aria-live="polite"></div>
-            <button class="pk-carousel__control pk-carousel__control--previous" type="button" aria-label="Previous slide">&#8592;</button>
-            <button class="pk-carousel__control pk-carousel__control--next" type="button" aria-label="Next slide">&#8594;</button>
+            <button class="pk-carousel__control pk-carousel__control--previous" type="button" aria-label="Previous slide" hidden>&#8592;</button>
+            <button class="pk-carousel__control pk-carousel__control--next" type="button" aria-label="Next slide" hidden>&#8594;</button>
           </div>
-          <div class="pk-carousel__footer">
+          <div class="pk-carousel__footer" hidden>
             <div class="pk-carousel__dots" role="group" aria-label="Choose a package slide"></div>
           </div>
         </div>
@@ -425,9 +445,9 @@
       <a class="footer-back-top" href="#top">Back to top &#8593;</a>
     </div>
   </footer>
-  <script src="js/packages-slider.js" defer></script>
+  <script src="js/packages-slider.js?v=package-filters-1" defer></script>
   <script src="js/packages-api.js" defer></script>
-  <script src="js/public-packages.js" defer></script>
+  <script src="js/public-packages.js?v=package-filters-1" defer></script>
   <script src="js/customer-ui.js" defer></script>
   <script src="js/main.js" defer></script>
 </body>

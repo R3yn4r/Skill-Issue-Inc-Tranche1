@@ -4,7 +4,14 @@
 
   const track = document.querySelector(".home-page .pk-carousel__track");
   const dotsWrapper = document.querySelector(".home-page .pk-carousel__dots");
+  const carousel = document.querySelector(".home-page .pk-carousel");
+  const filterBar = document.querySelector(".home-page .pk-filters");
+  const filterButtons = Array.from(document.querySelectorAll(".home-page .pk-filter-chip"));
+  const sortSelect = document.querySelector(".home-page .pk-sort");
+  const resultsCount = document.querySelector(".home-page .pk-results-count");
   const message = document.getElementById("public-packages-error");
+  let allPackages = [];
+  let selectedNation = "all";
 
   /* Escapes package values before placing them in the existing card HTML. */
   function escHtml(value) {
@@ -29,26 +36,34 @@
 
   /* Builds the existing package-card markup using values returned by the packages API. */
   function renderCards(packages) {
-    if (!track || !dotsWrapper) {
+    if (!track || !dotsWrapper || !carousel) {
       return;
     }
 
     track.textContent = "";
     dotsWrapper.textContent = "";
+    const previousButton = carousel.querySelector(".pk-carousel__control--previous");
+    const nextButton = carousel.querySelector(".pk-carousel__control--next");
+    const viewport = carousel.querySelector(".pk-carousel__viewport");
+    const footer = carousel.querySelector(".pk-carousel__footer");
+    const hasMultiplePackages = packages.length > 1;
+    carousel.classList.toggle("pk-carousel--single", packages.length === 1);
+    previousButton.hidden = !hasMultiplePackages;
+    nextButton.hidden = !hasMultiplePackages;
+    viewport.hidden = packages.length === 0;
+    footer.hidden = !hasMultiplePackages;
+
     if (packages.length === 0) {
-      if (message) {
-        message.textContent = "No active tour packages are available right now.";
-        message.hidden = false;
-      }
       return;
-    }
-    if (message) {
-      message.hidden = true;
     }
 
     track.innerHTML = packages.map(function (pkg, index) {
-      const number = String(index + 1).padStart(2, "0");
-      const featuredClass = index === 0 ? " pk-card--featured" : "";
+      const catalogIndex = allPackages.findIndex(function (catalogPackage) {
+        return catalogPackage.package_id === pkg.package_id;
+      });
+      const originalIndex = catalogIndex === -1 ? index : catalogIndex;
+      const number = String(originalIndex + 1).padStart(2, "0");
+      const featuredClass = originalIndex === 0 ? " pk-card--featured" : "";
       const stops = Array.isArray(pkg.stops) ? pkg.stops : [];
       const link = safeNationLink(pkg.nation_link);
       const image = window.TTPackagesApi.resolveAsset(pkg.image);
@@ -102,11 +117,67 @@
     }
   }
 
+  /* Filters the API catalog by nation and sorts only the matching packages. */
+  function updateCatalog() {
+    const visiblePackages = allPackages.filter(function (pkg) {
+      return selectedNation === "all" || pkg.nation === selectedNation;
+    });
+    const sortOrder = sortSelect ? sortSelect.value : "default";
+
+    if (sortOrder === "price-ascending") {
+      visiblePackages.sort(function (first, second) {
+        return Number(first.base_price) - Number(second.base_price);
+      });
+    } else if (sortOrder === "price-descending") {
+      visiblePackages.sort(function (first, second) {
+        return Number(second.base_price) - Number(first.base_price);
+      });
+    }
+
+    if (resultsCount) {
+      resultsCount.textContent = "Showing " + visiblePackages.length +
+        " of " + allPackages.length + " packages";
+    }
+    if (message) {
+      if (visiblePackages.length === 0) {
+        message.textContent = selectedNation === "all"
+          ? "No active tour packages are available right now."
+          : "No active packages are available for " + selectedNation + " right now.";
+        message.hidden = false;
+      } else {
+        message.hidden = true;
+      }
+    }
+
+    renderCards(visiblePackages);
+  }
+
+  /* Keeps one nation chip selected, then re-renders the filtered carousel. */
+  function handleFilterClick(event) {
+    selectedNation = event.currentTarget.dataset.nation;
+    filterButtons.forEach(function (button) {
+      button.setAttribute("aria-pressed", String(button === event.currentTarget));
+    });
+    updateCatalog();
+  }
+
   /* Loads active packages for the public home page and shows any API failure accessibly. */
   async function loadPackages() {
     try {
-      const packages = await window.TTPackagesApi.list(false);
-      renderCards(packages);
+      allPackages = await window.TTPackagesApi.list(false);
+      if (!Array.isArray(allPackages)) {
+        throw new Error("The package service returned an invalid catalog.");
+      }
+      if (filterBar) {
+        filterBar.hidden = false;
+      }
+      filterButtons.forEach(function (button) {
+        button.addEventListener("click", handleFilterClick);
+      });
+      if (sortSelect) {
+        sortSelect.addEventListener("change", updateCatalog);
+      }
+      updateCatalog();
     } catch (error) {
       if (message) {
         message.textContent = error.message || "Tour packages could not be loaded.";
