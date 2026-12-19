@@ -38,7 +38,7 @@
     setText("ov-attn-payment", summary.awaitingPayment);
   }
 
-  /* Renders the five newest database bookings, including guest/customer classification. */
+  /* Renders the five newest database bookings with their required customer and invoice references. */
   function renderRecent(bookings) {
     const body = document.getElementById("ov-recent");
     body.textContent = "";

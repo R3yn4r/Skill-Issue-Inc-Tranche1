@@ -32,14 +32,14 @@
           data-endpoint:    where the form POSTs the sign-in.
           data-success-url: where to go after successful sign-in.
         -->
-        <form class="si-form" id="si-form" novalidate data-endpoint="../api/auth/login.php" data-success-url="admin-html/admin-dashboard.php">
+        <form class="si-form" id="si-form" novalidate data-endpoint="../api/auth/admin-login.php" data-success-url="admin-html/admin-dashboard.php">
 
           <div class="si-field">
-            <label class="si-label" for="si-email">Email <span aria-hidden="true">*</span></label>
-            <input class="si-input" type="email" id="si-email" name="email" required
-                   maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false"
-                   placeholder="Enter your email" aria-describedby="si-email-error">
-            <p class="si-error" id="si-email-error" hidden></p>
+            <label class="si-label" for="si-username">Username <span aria-hidden="true">*</span></label>
+            <input class="si-input" type="text" id="si-username" name="username" required
+                   maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false"
+                   placeholder="Enter your username" aria-describedby="si-username-error">
+            <p class="si-error" id="si-username-error" hidden></p>
           </div>
 
           <div class="si-field">

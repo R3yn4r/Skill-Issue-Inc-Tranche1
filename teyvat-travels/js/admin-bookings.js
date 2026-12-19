@@ -439,7 +439,6 @@
     if (byId("bookings-date-from")) { byId("bookings-date-from").disabled = noBookings; }
     if (byId("bookings-date-to"))   { byId("bookings-date-to").disabled   = noBookings; }
     byId("bookings-export").disabled = current.length === 0;
-    byId("bookings-add").disabled    = packages.length === 0;
     byId("bookings-table-wrap").hidden = noBookings || noMatches;
 
     var emptyEl = byId("bookings-empty");
@@ -529,85 +528,6 @@
     link.click();
     link.remove();
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 0);
-  }
-
-  /* =========================================================
-     Add booking dialog
-     ========================================================= */
-
-  /* Populates the package <select> inside the Add Booking dialog with active packages.
-     Visible inside the Add Booking dialog on the Bookings view (#/admin-bookings). */
-  function populateAddPackages() {
-    var select = byId("booking-add-package");
-    if (!select) { return; }
-    select.textContent = "";
-    var activePackages = packages.filter(function (pkg) {
-      return (pkg.status || "Active") === "Active";
-    });
-    activePackages.forEach(function (pkg) {
-      var option = document.createElement("option");
-      option.value = packageId(pkg);
-      option.textContent = packageName(pkg) + " · " + (packageNation(pkg) || packageId(pkg));
-      select.appendChild(option);
-    });
-    select.disabled = activePackages.length === 0;
-  }
-
-  /* Handles the Add Booking form submission and refreshes the view after the server saves it. */
-  async function addBooking(event) {
-    event.preventDefault();
-    var client = byId("booking-add-client").value.trim();
-    var email = byId("booking-add-email").value.trim();
-    var phone = byId("booking-add-phone").value.trim();
-    var pkg = packageFor(byId("booking-add-package").value);
-    var travelDate = byId("booking-add-date").value;
-    var guestsValue = byId("booking-add-guests").value.trim();
-    var guests = Number(guestsValue);
-    var errorBox = byId("booking-add-error");
-    errorBox.hidden = true;
-    errorBox.textContent = "";
-
-    if (!client) {
-      errorBox.textContent = "Enter the client name.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errorBox.textContent = "Enter a valid client email address.";
-    } else if (!phone) {
-      errorBox.textContent = "Enter the client's phone number.";
-    } else if (!pkg) {
-      errorBox.textContent = "Select a tour package first.";
-    } else if (!travelDate) {
-      errorBox.textContent = "Select a travel date.";
-    } else if (travelDate <= new Date().toISOString().slice(0, 10)) {
-      errorBox.textContent = "Travel date must be in the future.";
-    } else if (!guestsValue || !Number.isSafeInteger(guests) || guests < 1) {
-      errorBox.textContent = "Guests must be a whole number of at least 1.";
-    }
-    if (errorBox.textContent) {
-      errorBox.hidden = false;
-      return;
-    }
-
-    var submit = byId("booking-add-submit");
-    submit.disabled = true;
-    try {
-      await data().createBooking({
-        client: client,
-        email: email,
-        phone: phone,
-        packageId: packageId(pkg),
-        travelDate: travelDate,
-        guests: guests
-      });
-      byId("booking-add-dialog").close();
-      byId("booking-add-form").reset();
-      render();
-      showToast("Booking added.");
-    } catch (error) {
-      errorBox.textContent = error.message || "Booking could not be saved.";
-      errorBox.hidden = false;
-    } finally {
-      submit.disabled = false;
-    }
   }
 
   /* =========================================================
@@ -730,29 +650,10 @@
     updateSelected({ bookingStatus: "Confirmed" });
   }
 
-  /* Asks for confirmation before cancelling or deleting a booking.
-     Used for Reject, Cancel, and Delete actions to prevent accidental changes. */
+  /* Asks for confirmation before applying a potentially irreversible booking status change. */
   function confirmAction(message, onConfirm) {
     if (!window.confirm(message)) { return; }
     onConfirm();
-  }
-
-  /* Deletes the currently open booking after user confirmation.
-     Closes the dialog and re-renders the table. */
-  async function deleteSelected() {
-    confirmAction(
-      "Delete this booking? This cannot be undone.",
-      async function () {
-        try {
-          await data().deleteBooking(selectedReference);
-          byId("booking-detail-dialog").close();
-          render();
-          showToast("Booking deleted.");
-        } catch (error) {
-          showDetailMessage(error.message || "Booking could not be deleted.");
-        }
-      }
-    );
   }
 
   /* =========================================================
@@ -806,14 +707,6 @@
     /* Export CSV. */
     byId("bookings-export").addEventListener("click", exportRows);
 
-    /* Open add-booking dialog. */
-    byId("bookings-add").addEventListener("click", function () {
-      byId("booking-add-error").hidden = true;
-      byId("booking-add-form").reset();
-      populateAddPackages();
-      byId("booking-add-dialog").showModal();
-    });
-
     /* Open detail dialog when a View button is clicked in the table. */
     byId("bookings-rows").addEventListener("click", function (event) {
       var viewButton = event.target.closest("button[data-reference]");
@@ -847,19 +740,6 @@
     byId("detail-paid").addEventListener("click", function () {
       updateSelected({ paymentStatus: "Paid" });
     });
-    var deleteBtn = byId("detail-delete");
-    if (deleteBtn) {
-      deleteBtn.addEventListener("click", deleteSelected);
-    }
-
-    /* Add-booking dialog buttons. */
-    byId("booking-add-close").addEventListener("click", function () {
-      byId("booking-add-dialog").close();
-    });
-    byId("booking-add-cancel").addEventListener("click", function () {
-      byId("booking-add-dialog").close();
-    });
-    byId("booking-add-form").addEventListener("submit", addBooking);
   }
 
   /* =========================================================

@@ -27,8 +27,7 @@ requireCustomerPage();
     <main class="cust-main">
       <header class="cust-heading"><div><p>Traveller account</p><h1>My inquiries</h1></div></header>
       <form class="cust-form" id="cust-inquiry-form">
-        <div class="cust-field"><label class="cust-label" for="cust-inquiry-subject">Subject *</label><input class="cust-input" id="cust-inquiry-subject" name="subject" maxlength="160" required></div>
-        <div class="cust-field"><label class="cust-label" for="cust-inquiry-reference">Booking reference (optional)</label><input class="cust-input" id="cust-inquiry-reference" name="booking_reference" maxlength="32"></div>
+        <div class="cust-field"><label class="cust-label" for="cust-inquiry-package">Package (optional)</label><select class="cust-input" id="cust-inquiry-package" name="package_id"><option value="">General inquiry</option></select></div>
         <div class="cust-field"><label class="cust-label" for="cust-inquiry-message">Message *</label><textarea class="cust-textarea" id="cust-inquiry-message" name="message" maxlength="5000" required></textarea></div>
         <p class="cust-message" id="cust-inquiry-status"></p>
         <button class="cust-btn cust-btn--primary" type="submit">Send inquiry</button>

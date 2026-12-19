@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-/* Reads an optional JSON object for requests whose body is otherwise unused. */
+/* Reads an optional JSON object for customer API operations with no request body. */
 function readOptionalCustomerJsonInput(): array
 {
     $raw = file_get_contents('php://input');
@@ -22,16 +22,42 @@ function readOptionalCustomerJsonInput(): array
     return get_object_vars($input);
 }
 
-/* Rejects supplied customer resource IDs unless they belong to the current session. */
-function guardCustomerResourceIds(PDO $pdo, int $userId, string $action, array $body = []): void
+/* Returns 404 for both nonexistent and foreign customer resource IDs to prevent IDOR disclosure. */
+function assertCustomerResourceOwner(PDO $pdo, string $resource, int $customerId, $value): void
+{
+    $id = filter_var($value, FILTER_VALIDATE_INT);
+    if ($id === false || $id < 1) {
+        jsonResponse(false, null, 'Not found.', 404);
+    }
+    if ($resource === 'profile') {
+        if ((int) $id !== $customerId) {
+            jsonResponse(false, null, 'Not found.', 404);
+        }
+        return;
+    }
+
+    $table = $resource === 'booking' ? 'bookings_reservations' : 'clients_inquiries';
+    $idColumn = $resource === 'booking' ? 'booking_id' : 'client_id';
+    $statement = $pdo->prepare(
+        'SELECT ' . $idColumn . ' FROM ' . $table .
+        ' WHERE ' . $idColumn . ' = :id AND customer_id = :customer_id'
+    );
+    $statement->execute(['id' => (int) $id, 'customer_id' => $customerId]);
+    if (!$statement->fetch()) {
+        jsonResponse(false, null, 'Not found.', 404);
+    }
+}
+
+/* Checks customer-supplied IDs on the account API before reading or mutating a resource. */
+function guardCustomerResourceIds(PDO $pdo, int $customerId, string $action, array $body = []): void
 {
     $actionResources = [
         'overview' => 'profile',
         'profile' => 'profile',
         'password' => 'profile',
-        'account' => 'profile',
         'bookings' => 'booking',
         'cancel-booking' => 'booking',
+        'passengers' => 'booking',
         'inquiries' => 'inquiry',
     ];
     $defaultResource = $actionResources[$action] ?? 'profile';
@@ -39,16 +65,15 @@ function guardCustomerResourceIds(PDO $pdo, int $userId, string $action, array $
         'booking_id' => 'booking',
         'inquiry_id' => 'inquiry',
         'profile_id' => 'profile',
-        'user_id' => 'profile',
+        'customer_id' => 'profile',
     ];
-    $sources = [$_GET, $_POST, $body];
-    foreach ($sources as $source) {
+    foreach ([$_GET, $_POST, $body] as $source) {
         if (array_key_exists('id', $source)) {
-            assertCustomerResourceOwner($pdo, $defaultResource, $userId, $source['id']);
+            assertCustomerResourceOwner($pdo, $defaultResource, $customerId, $source['id']);
         }
         foreach ($keyResources as $key => $resource) {
             if (array_key_exists($key, $source)) {
-                assertCustomerResourceOwner($pdo, $resource, $userId, $source[$key]);
+                assertCustomerResourceOwner($pdo, $resource, $customerId, $source[$key]);
             }
         }
     }
@@ -78,94 +103,120 @@ function guardCustomerResourceIds(PDO $pdo, int $userId, string $action, array $
             } elseif (in_array($resourceSegment, ['profile', 'account'], true)) {
                 $pathResource = 'profile';
             }
-            assertCustomerResourceOwner($pdo, $pathResource, $userId, $lastSegment);
+            assertCustomerResourceOwner($pdo, $pathResource, $customerId, $lastSegment);
         }
     }
 }
 
-/* Uses the same 403 response for nonexistent and foreign customer resource IDs. */
-function assertCustomerResourceOwner(PDO $pdo, string $resource, int $userId, $value): void
+/* Loads a customer's invoice, itemized lines, passengers, and live overdue state for My Bookings. */
+function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
 {
-    $id = filter_var($value, FILTER_VALIDATE_INT);
-    if ($id === false || $id < 1) {
-        jsonResponse(false, null, 'Forbidden', 403);
+    if (!in_array($filter, ['all', 'upcoming', 'past', 'cancelled'], true)) {
+        jsonResponse(false, null, 'Booking filter is invalid.', 422);
     }
-    if ($resource === 'profile') {
-        if ((int) $id !== $userId) {
-            jsonResponse(false, null, 'Forbidden', 403);
-        }
-        return;
+    $where = 'b.customer_id = :customer_id';
+    if ($filter === 'upcoming') {
+        $where .= ' AND d.departure_date >= CURDATE() AND b.booking_status IN (\'Pending\', \'Confirmed\')';
+    } elseif ($filter === 'past') {
+        $where .= ' AND d.departure_date < CURDATE()';
+    } elseif ($filter === 'cancelled') {
+        $where .= ' AND b.booking_status = \'Cancelled\'';
     }
 
-    $table = $resource === 'booking' ? 'bookings' : 'inquiries';
     $statement = $pdo->prepare(
-        'SELECT id FROM ' . $table . ' WHERE id = :id AND user_id = :user_id'
+        'SELECT b.booking_id, b.num_guests, b.booking_status, b.created_at,
+                d.departure_id, d.departure_date, p.package_id, p.package_code,
+                p.package_name, p.nation,
+                i.invoice_id, i.invoice_no, i.reference_no, i.issue_date, i.due_date,
+                i.total_amount, i.amount_paid,
+                CASE
+                  WHEN i.amount_paid >= i.total_amount THEN \'Paid\'
+                  WHEN i.due_date < CURDATE() THEN \'Overdue\'
+                  WHEN i.amount_paid > 0 THEN \'Partially Paid\'
+                  ELSE \'Unpaid\'
+                END AS payment_status
+         FROM bookings_reservations b
+         JOIN departures d ON d.departure_id = b.departure_id
+         JOIN tour_packages p ON p.package_id = d.package_id
+         JOIN invoices i ON i.booking_id = b.booking_id
+         WHERE ' . $where . '
+         ORDER BY d.departure_date DESC, b.created_at DESC'
     );
-    $statement->execute(['id' => (int) $id, 'user_id' => $userId]);
-    if (!$statement->fetch()) {
-        jsonResponse(false, null, 'Forbidden', 403);
+    $statement->execute(['customer_id' => $customerId]);
+    $bookings = $statement->fetchAll();
+
+    $itemsQuery = $pdo->prepare(
+        'SELECT description, quantity, unit_price, line_total
+         FROM invoice_items WHERE invoice_id = :invoice_id ORDER BY item_id ASC'
+    );
+    $passengersQuery = $pdo->prepare(
+        'SELECT passenger_id, full_name, age, contact_number, notes
+         FROM passengers WHERE booking_id = :booking_id ORDER BY passenger_id ASC'
+    );
+    foreach ($bookings as &$booking) {
+        $itemsQuery->execute(['invoice_id' => (int) $booking['invoice_id']]);
+        $booking['items'] = $itemsQuery->fetchAll();
+        $passengersQuery->execute(['booking_id' => (int) $booking['booking_id']]);
+        $booking['passengers'] = $passengersQuery->fetchAll();
     }
+    unset($booking);
+    return $bookings;
 }
 
-/* Customer account overview and profile/booking/inquiry operations. */
+/* Serializes customer profile, booking, passenger and inquiry API actions for the customer portal. */
 function handleCustomerRequest(): void
 {
-    startSafeSession();
     $session = requireLogin();
-    if (($session['role'] ?? null) !== 'customer') {
-        jsonResponse(false, null, 'Customer access is required.', 403);
-    }
-
+    $customerId = (int) $session['customer_id'];
     $pdo = database();
-    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+    $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
     $action = $_GET['action'] ?? 'overview';
     $actionName = is_string($action) ? $action : '';
-    $input = $method === 'GET' ? readOptionalCustomerJsonInput() : [];
-    guardCustomerResourceIds($pdo, (int) $session['user_id'], $actionName, $input);
+    $input = $method === 'GET' ? [] : readOptionalCustomerJsonInput();
+    guardCustomerResourceIds($pdo, $customerId, $actionName, $input);
 
     if ($method === 'GET' && $action === 'overview') {
         $counts = $pdo->prepare(
-            'SELECT
-               COUNT(*) AS total,
-               SUM(CASE WHEN b.booking_status = \'Cancelled\' THEN 1 ELSE 0 END) AS cancelled,
-               SUM(CASE WHEN b.booking_status IN (\'Pending\', \'Confirmed\')
-                        AND d.travel_date >= CURDATE() THEN 1 ELSE 0 END) AS upcoming
-             FROM bookings b
-             JOIN departures d ON d.id = b.departure_id
-             WHERE b.user_id = :user_id'
+            'SELECT COUNT(*) AS total,
+                    SUM(CASE WHEN b.booking_status = \'Cancelled\' THEN 1 ELSE 0 END) AS cancelled,
+                    SUM(CASE WHEN b.booking_status IN (\'Pending\', \'Confirmed\')
+                              AND d.departure_date >= CURDATE() THEN 1 ELSE 0 END) AS upcoming
+             FROM bookings_reservations b
+             JOIN departures d ON d.departure_id = b.departure_id
+             WHERE b.customer_id = :customer_id'
         );
-        $counts->execute(['user_id' => (int) $session['user_id']]);
+        $counts->execute(['customer_id' => $customerId]);
         $countRow = $counts->fetch();
-
         $next = $pdo->prepare(
-            'SELECT b.reference, b.guests, b.total_price, b.booking_status,
-                    d.travel_date, p.name AS package_name, p.nation
-             FROM bookings b
-             JOIN departures d ON d.id = b.departure_id
-             JOIN packages p ON p.id = b.package_id
-             WHERE b.user_id = :user_id
+            'SELECT i.reference_no AS reference, b.num_guests, i.total_amount,
+                    b.booking_status, d.departure_date AS travel_date,
+                    p.package_name, p.nation
+             FROM bookings_reservations b
+             JOIN invoices i ON i.booking_id = b.booking_id
+             JOIN departures d ON d.departure_id = b.departure_id
+             JOIN tour_packages p ON p.package_id = d.package_id
+             WHERE b.customer_id = :customer_id
                AND b.booking_status IN (\'Pending\', \'Confirmed\')
-               AND d.travel_date >= CURDATE()
-             ORDER BY d.travel_date ASC LIMIT 1'
+               AND d.departure_date >= CURDATE()
+             ORDER BY d.departure_date ASC LIMIT 1'
         );
-        $next->execute(['user_id' => (int) $session['user_id']]);
-        $nextRow = $next->fetch();
-
+        $next->execute(['customer_id' => $customerId]);
         jsonResponse(true, [
             'counts' => [
                 'total' => (int) $countRow['total'],
                 'cancelled' => (int) ($countRow['cancelled'] ?? 0),
                 'upcoming' => (int) ($countRow['upcoming'] ?? 0),
             ],
-            'next_trip' => $nextRow ?: null,
+            'next_trip' => $next->fetch() ?: null,
         ]);
     }
 
     if ($method === 'GET' && $action === 'profile') {
         $statement = $pdo->prepare(
-            'SELECT id, full_name, email, phone FROM users WHERE id = :id'
+            'SELECT customer_id, full_name, email, contact_number
+             FROM customers WHERE customer_id = :customer_id'
         );
-        $statement->execute(['id' => (int) $session['user_id']]);
+        $statement->execute(['customer_id' => $customerId]);
         $profile = $statement->fetch();
         if (!$profile) {
             jsonResponse(false, null, 'Account not found.', 404);
@@ -176,219 +227,246 @@ function handleCustomerRequest(): void
     if ($method === 'PUT' && $action === 'profile') {
         requireCsrfToken();
         $input = readJsonInput();
-        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
-        $fullName = requireString($input, 'full_name', 120, 'Full name');
-        $email = requireValidEmail($input, 'email', 'Email');
-        $phone = '';
-        if (isset($input['phone'])) {
-            $phone = is_string($input['phone']) ? trim($input['phone']) : '';
-            if (mb_strlen($phone, 'UTF-8') > 24) {
-                jsonResponse(false, null, 'Phone must be 24 characters or fewer.', 422);
-            }
+        guardCustomerResourceIds($pdo, $customerId, $action, $input);
+        $fullName = requireString($input, 'full_name', 60, 'Full name');
+        $contactNumber = requireString($input, 'contact_number', 15, 'Contact number');
+        $digits = preg_replace('/\D/', '', $contactNumber);
+        if (!preg_match('/^[+()\d\s.-]+$/', $contactNumber) ||
+            !is_string($digits) || strlen($digits) < 7 || strlen($digits) > 15) {
+            jsonResponse(false, null, 'Contact number must contain 7 to 15 digits.', 422);
         }
-
-        $check = $pdo->prepare(
-            'SELECT id FROM users WHERE LOWER(email) = LOWER(:email) AND id <> :id'
-        );
-        $check->execute(['email' => $email, 'id' => (int) $session['user_id']]);
-        if ($check->fetch()) {
-            jsonResponse(false, null, 'That email address is already in use.', 409);
-        }
-
         $statement = $pdo->prepare(
-            'UPDATE users SET full_name = :full_name, email = :email, phone = :phone
-             WHERE id = :id'
+            'UPDATE customers SET full_name = :full_name, contact_number = :contact_number
+             WHERE customer_id = :customer_id'
         );
         $statement->execute([
             'full_name' => $fullName,
-            'email' => $email,
-            'phone' => $phone === '' ? null : $phone,
-            'id' => (int) $session['user_id'],
+            'contact_number' => $contactNumber,
+            'customer_id' => $customerId,
         ]);
         $_SESSION['full_name'] = $fullName;
-        $_SESSION['email'] = $email;
         jsonResponse(true, ['updated' => true]);
     }
 
     if ($method === 'PUT' && $action === 'password') {
         requireCsrfToken();
         $input = readJsonInput();
-        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
+        guardCustomerResourceIds($pdo, $customerId, $action, $input);
         $current = $input['current_password'] ?? null;
         $password = $input['new_password'] ?? null;
         if (!is_string($password) || strlen($password) < 8 || strlen($password) > 128 ||
             !preg_match('/[A-Za-z]/', $password) || !preg_match('/[0-9]/', $password)) {
             jsonResponse(false, null, 'Password must be at least 8 characters and contain a letter and a number.', 422);
         }
-        $statement = $pdo->prepare('SELECT password_hash FROM users WHERE id = :id');
-        $statement->execute(['id' => (int) $session['user_id']]);
-        $user = $statement->fetch();
-        if (!is_string($current) || !$user || !password_verify($current, (string) $user['password_hash'])) {
+        $statement = $pdo->prepare(
+            'SELECT password_hash FROM customers WHERE customer_id = :customer_id'
+        );
+        $statement->execute(['customer_id' => $customerId]);
+        $customer = $statement->fetch();
+        if (!is_string($current) || !$customer ||
+            !password_verify($current, (string) $customer['password_hash'])) {
             jsonResponse(false, null, 'Current password is incorrect.', 401);
         }
-        $update = $pdo->prepare('UPDATE users SET password_hash = :password_hash WHERE id = :id');
+        $update = $pdo->prepare(
+            'UPDATE customers SET password_hash = :password_hash WHERE customer_id = :customer_id'
+        );
         $update->execute([
             'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-            'id' => (int) $session['user_id'],
+            'customer_id' => $customerId,
         ]);
         jsonResponse(true, ['updated' => true]);
     }
 
-    if ($method === 'DELETE' && $action === 'account') {
-        requireCsrfToken();
-        $input = readOptionalCustomerJsonInput();
-        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
-        $pdo->beginTransaction();
-        $unlink = $pdo->prepare('UPDATE bookings SET user_id = NULL WHERE user_id = :id');
-        $unlink->execute(['id' => (int) $session['user_id']]);
-        $delete = $pdo->prepare('DELETE FROM users WHERE id = :id');
-        $delete->execute(['id' => (int) $session['user_id']]);
-        $pdo->commit();
-        $_SESSION = [];
-        jsonResponse(true, ['deleted' => true]);
-    }
-
     if ($method === 'GET' && $action === 'bookings') {
         $filter = $_GET['filter'] ?? 'all';
-        if (!is_string($filter) || !in_array($filter, ['all', 'upcoming', 'past', 'cancelled'], true)) {
+        if (!is_string($filter)) {
             jsonResponse(false, null, 'Booking filter is invalid.', 422);
         }
-        $where = 'b.user_id = :user_id';
-        $params = ['user_id' => (int) $session['user_id']];
-        if ($filter === 'upcoming') {
-            $where .= ' AND d.travel_date >= CURDATE() AND b.booking_status IN (\'Pending\', \'Confirmed\')';
-        } elseif ($filter === 'past') {
-            $where .= ' AND d.travel_date < CURDATE()';
-        } elseif ($filter === 'cancelled') {
-            $where .= ' AND b.booking_status = \'Cancelled\'';
-        }
-        $statement = $pdo->prepare(
-            'SELECT b.id, b.reference, b.guests, b.total_price, b.booking_status, b.payment_status,
-                    b.notes, b.created_at, d.travel_date, d.capacity,
-                    p.id AS package_id, p.code AS package_code, p.name AS package_name,
-                    p.nation, p.image
-             FROM bookings b
-             JOIN departures d ON d.id = b.departure_id
-             JOIN packages p ON p.id = b.package_id
-             WHERE ' . $where . '
-             ORDER BY d.travel_date DESC, b.created_at DESC'
-        );
-        $statement->execute($params);
-        jsonResponse(true, $statement->fetchAll());
+        jsonResponse(true, listCustomerBookings($pdo, $customerId, $filter));
     }
 
     if ($method === 'POST' && $action === 'cancel-booking') {
         requireCsrfToken();
         $input = readJsonInput();
-        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
-        $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1) {
-            jsonResponse(false, null, 'A valid booking id is required.', 422);
-        }
-        $departureLookup = $pdo->prepare(
-            'SELECT departure_id FROM bookings WHERE id = :id AND user_id = :user_id'
-        );
-        $departureLookup->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
-        $departureId = $departureLookup->fetchColumn();
-        if ($departureId === false) {
-            jsonResponse(false, null, 'Forbidden', 403);
-        }
+        guardCustomerResourceIds($pdo, $customerId, $action, $input);
+        $bookingId = requirePositiveInteger($input, 'booking_id', 'Booking', PHP_INT_MAX);
         $pdo->beginTransaction();
-        $departureLock = $pdo->prepare(
-            'SELECT id FROM departures WHERE id = :id FOR UPDATE'
-        );
-        $departureLock->execute(['id' => (int) $departureId]);
-        $statement = $pdo->prepare(
-            'SELECT booking_status FROM bookings
-             WHERE id = :id AND user_id = :user_id FOR UPDATE'
-        );
-        $statement->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
-        $booking = $statement->fetch();
-        if (!$departureLock->fetch() || !$booking) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'Forbidden', 403);
+        try {
+            $lookup = $pdo->prepare(
+                'SELECT departure_id FROM bookings_reservations
+                 WHERE booking_id = :booking_id AND customer_id = :customer_id'
+            );
+            $lookup->execute(['booking_id' => $bookingId, 'customer_id' => $customerId]);
+            $departureId = $lookup->fetchColumn();
+            if ($departureId === false) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Not found.', 404);
+            }
+            $departureLock = $pdo->prepare(
+                'SELECT departure_id, status FROM departures WHERE departure_id = :departure_id FOR UPDATE'
+            );
+            $departureLock->execute(['departure_id' => (int) $departureId]);
+            $departure = $departureLock->fetch();
+            $bookingLock = $pdo->prepare(
+                'SELECT booking_status FROM bookings_reservations
+                 WHERE booking_id = :booking_id AND customer_id = :customer_id FOR UPDATE'
+            );
+            $bookingLock->execute(['booking_id' => $bookingId, 'customer_id' => $customerId]);
+            $booking = $bookingLock->fetch();
+            if (!$departure || !$booking) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Not found.', 404);
+            }
+            if ($booking['booking_status'] !== 'Pending') {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Only Pending bookings can be cancelled.', 409);
+            }
+            $cancel = $pdo->prepare(
+                'UPDATE bookings_reservations SET booking_status = \'Cancelled\'
+                 WHERE booking_id = :booking_id'
+            );
+            $cancel->execute(['booking_id' => $bookingId]);
+            if ($departure['status'] !== 'Closed') {
+                $held = $pdo->prepare(
+                    'SELECT COALESCE(SUM(num_guests), 0)
+                     FROM bookings_reservations
+                     WHERE departure_id = :departure_id
+                       AND booking_status IN (\'Pending\', \'Confirmed\')'
+                );
+                $held->execute(['departure_id' => (int) $departureId]);
+                $slots = $pdo->prepare('SELECT total_slots FROM departures WHERE departure_id = :id');
+                $slots->execute(['id' => (int) $departureId]);
+                $status = (int) $held->fetchColumn() >= (int) $slots->fetchColumn() ? 'Full' : 'Open';
+                $statusUpdate = $pdo->prepare(
+                    'UPDATE departures SET status = :status WHERE departure_id = :departure_id'
+                );
+                $statusUpdate->execute(['status' => $status, 'departure_id' => (int) $departureId]);
+            }
+            $pdo->commit();
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
         }
-        if (!in_array($booking['booking_status'], ['Pending', 'Confirmed'], true)) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'This booking cannot be cancelled.', 409);
-        }
-        $dateCheck = $pdo->prepare(
-            'SELECT CASE WHEN DATEDIFF(travel_date, CURDATE()) > 3 THEN 1 ELSE 0 END
-             FROM departures WHERE id = :id'
-        );
-        $dateCheck->execute(['id' => (int) $departureId]);
-        if (!$dateCheck->fetchColumn()) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'Bookings can only be cancelled more than 3 days before departure.', 409);
-        }
-        $cancel = $pdo->prepare(
-            'UPDATE bookings SET booking_status = \'Cancelled\'
-             WHERE id = :id AND user_id = :user_id'
-        );
-        $cancel->execute(['id' => $id, 'user_id' => (int) $session['user_id']]);
-        $pdo->commit();
         jsonResponse(true, ['cancelled' => true]);
+    }
+
+    if ($method === 'PUT' && $action === 'passengers') {
+        requireCsrfToken();
+        $input = readJsonInput();
+        guardCustomerResourceIds($pdo, $customerId, $action, $input);
+        $bookingId = requirePositiveInteger($input, 'booking_id', 'Booking', PHP_INT_MAX);
+        $passengerInputs = $input['passengers'] ?? null;
+        if (!is_array($passengerInputs) || count($passengerInputs) < 1) {
+            jsonResponse(false, null, 'Provide at least one passenger.', 422);
+        }
+        $passengers = [];
+        foreach (array_values($passengerInputs) as $index => $passenger) {
+            $passengers[] = validatePassengerFields($passenger, $index + 1);
+        }
+
+        $pdo->beginTransaction();
+        try {
+            $bookingQuery = $pdo->prepare(
+                'SELECT b.num_guests, b.departure_id, d.departure_date
+                 FROM bookings_reservations b
+                 JOIN departures d ON d.departure_id = b.departure_id
+                 WHERE b.booking_id = :booking_id AND b.customer_id = :customer_id
+                 FOR UPDATE'
+            );
+            $bookingQuery->execute(['booking_id' => $bookingId, 'customer_id' => $customerId]);
+            $booking = $bookingQuery->fetch();
+            if (!$booking) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Not found.', 404);
+            }
+            if (count($passengers) !== (int) $booking['num_guests']) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Enter exactly one passenger per guest.', 422);
+            }
+            if ((int) (new DateTimeImmutable('today'))->diff(
+                new DateTimeImmutable((string) $booking['departure_date'])
+            )->format('%r%a') < 7) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'Passenger details can only be edited until 7 days before departure.', 409);
+            }
+            $delete = $pdo->prepare('DELETE FROM passengers WHERE booking_id = :booking_id');
+            $delete->execute(['booking_id' => $bookingId]);
+            $insert = $pdo->prepare(
+                'INSERT INTO passengers (booking_id, full_name, age, contact_number, notes)
+                 VALUES (:booking_id, :full_name, :age, :contact_number, :notes)'
+            );
+            foreach ($passengers as $passenger) {
+                $insert->execute($passenger + ['booking_id' => $bookingId]);
+            }
+            $pdo->commit();
+        } catch (Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
+        jsonResponse(true, ['updated' => true]);
     }
 
     if ($method === 'GET' && $action === 'inquiries') {
         $statement = $pdo->prepare(
-            'SELECT id, subject, message, booking_reference, status, admin_reply, replied_at, created_at
-             FROM inquiries WHERE user_id = :user_id ORDER BY created_at DESC'
+            'SELECT client_id, package_id, full_name, email, contact_number,
+                    message, inquiry_status, submitted_at
+             FROM clients_inquiries
+             WHERE customer_id = :customer_id
+             ORDER BY submitted_at DESC'
         );
-        $statement->execute(['user_id' => (int) $session['user_id']]);
+        $statement->execute(['customer_id' => $customerId]);
         jsonResponse(true, $statement->fetchAll());
     }
 
     if ($method === 'POST' && $action === 'inquiries') {
         requireCsrfToken();
         $input = readJsonInput();
-        guardCustomerResourceIds($pdo, (int) $session['user_id'], $action, $input);
-        $subject = requireString($input, 'subject', 160, 'Subject');
+        guardCustomerResourceIds($pdo, $customerId, $action, $input);
         $message = requireString($input, 'message', 5000, 'Message');
-        $profile = $pdo->prepare('SELECT full_name, email FROM users WHERE id = :id');
-        $profile->execute(['id' => (int) $session['user_id']]);
-        $profileRow = $profile->fetch();
-        $bookingReference = null;
-        if (array_key_exists('booking_reference', $input)) {
-            if (!is_string($input['booking_reference']) ||
-                mb_strlen($input['booking_reference'], 'UTF-8') > 32) {
-                jsonResponse(false, null, 'Booking reference is invalid.', 422);
+        $packageId = null;
+        if (isset($input['package_id']) && $input['package_id'] !== '') {
+            $packageId = filter_var($input['package_id'], FILTER_VALIDATE_INT);
+            if ($packageId === false || $packageId < 1) {
+                jsonResponse(false, null, 'Package is invalid.', 422);
             }
-            $bookingReference = trim($input['booking_reference']);
-            if ($bookingReference !== '') {
-                $bookingCheck = $pdo->prepare(
-                    'SELECT id FROM bookings
-                     WHERE reference = :reference AND user_id = :user_id'
-                );
-                $bookingCheck->execute([
-                    'reference' => $bookingReference,
-                    'user_id' => (int) $session['user_id'],
-                ]);
-                if (!$bookingCheck->fetch()) {
-                    jsonResponse(false, null, 'That booking reference was not found on your account.', 404);
-                }
-            } else {
-                $bookingReference = null;
+            $packageCheck = $pdo->prepare(
+                'SELECT package_id FROM tour_packages WHERE package_id = :package_id'
+            );
+            $packageCheck->execute(['package_id' => $packageId]);
+            if (!$packageCheck->fetch()) {
+                jsonResponse(false, null, 'Package not found.', 404);
             }
         }
-        $statement = $pdo->prepare(
-            'INSERT INTO inquiries
-              (user_id, name, email, subject, message, booking_reference, status)
-             VALUES
-              (:user_id, :name, :email, :subject, :message, :booking_reference, \'New\')'
+        $profile = $pdo->prepare(
+            'SELECT full_name, email, contact_number FROM customers WHERE customer_id = :customer_id'
         );
-        $statement->execute([
-            'user_id' => (int) $session['user_id'],
-            'name' => (string) $profileRow['full_name'],
-            'email' => (string) $profileRow['email'],
-            'subject' => $subject,
+        $profile->execute(['customer_id' => $customerId]);
+        $customer = $profile->fetch();
+        if (!$customer) {
+            jsonResponse(false, null, 'Account not found.', 404);
+        }
+        $insert = $pdo->prepare(
+            'INSERT INTO clients_inquiries
+              (customer_id, package_id, full_name, email, contact_number, message, inquiry_status)
+             VALUES
+              (:customer_id, :package_id, :full_name, :email, :contact_number, :message, \'New\')'
+        );
+        $insert->execute([
+            'customer_id' => $customerId,
+            'package_id' => $packageId,
+            'full_name' => $customer['full_name'],
+            'email' => $customer['email'],
+            'contact_number' => $customer['contact_number'],
             'message' => $message,
-            'booking_reference' => $bookingReference,
         ]);
         jsonResponse(true, ['created' => true], null, 201);
     }
 
-    header('Allow: GET, PUT, POST, DELETE');
+    header('Allow: GET, POST, PUT');
     jsonResponse(false, null, 'Method or action not supported.', 405);
 }
 

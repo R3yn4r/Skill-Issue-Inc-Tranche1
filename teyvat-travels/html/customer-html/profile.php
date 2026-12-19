@@ -27,9 +27,9 @@ requireCustomerPage();
     <main class="cust-main">
       <header class="cust-heading"><div><p>Traveller account</p><h1>My profile</h1></div></header>
       <form class="cust-form" id="cust-profile-form">
-        <div class="cust-field"><label class="cust-label" for="cust-profile-name">Full name *</label><input class="cust-input" id="cust-profile-name" name="full_name" maxlength="120" required></div>
-        <div class="cust-field"><label class="cust-label" for="cust-profile-email">Email *</label><input class="cust-input" id="cust-profile-email" name="email" type="email" maxlength="254" required></div>
-        <div class="cust-field"><label class="cust-label" for="cust-profile-phone">Phone</label><input class="cust-input" id="cust-profile-phone" name="phone" type="tel" maxlength="24"></div>
+        <div class="cust-field"><label class="cust-label" for="cust-profile-name">Full name *</label><input class="cust-input" id="cust-profile-name" name="full_name" maxlength="60" required></div>
+        <div class="cust-field"><label class="cust-label" for="cust-profile-email">Email</label><input class="cust-input" id="cust-profile-email" type="email" readonly></div>
+        <div class="cust-field"><label class="cust-label" for="cust-profile-contact">Contact number *</label><input class="cust-input" id="cust-profile-contact" name="contact_number" type="tel" maxlength="15" required></div>
         <p class="cust-message" id="cust-profile-message"></p>
         <button class="cust-btn cust-btn--primary" type="submit">Save profile</button>
       </form>
@@ -42,21 +42,8 @@ requireCustomerPage();
           <button class="cust-btn" type="submit">Change password</button>
         </form>
       </section>
-      <section class="cust-card" style="margin-top:24px">
-        <h2>Delete account</h2>
-        <p class="cust-card__copy">Your bookings will remain in the system but will no longer be linked to this account.</p>
-        <button class="cust-btn cust-btn--danger" id="cust-delete-account" type="button" style="margin-top:14px">Delete account</button>
-      </section>
     </main>
   </div>
-  <dialog class="cust-dialog" id="cust-delete-dialog">
-    <h2>Delete your account?</h2>
-    <p>This cannot be undone. Your bookings and inquiry history will remain.</p>
-    <div class="cust-actions" style="margin-top:18px">
-      <button class="cust-btn" type="button" id="cust-delete-close">Keep account</button>
-      <button class="cust-btn cust-btn--danger" type="button" id="cust-delete-confirm">Delete account</button>
-    </div>
-  </dialog>
   <script src="../../js/customer-account.js" defer></script>
 </body>
 </html>

@@ -3,27 +3,23 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
 
-/* Handles customer registration and creates one customer role account only. */
+/* Registers a customer account and starts only the separate customer session. */
 function registerCustomer(): void
 {
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
         header('Allow: POST');
         jsonResponse(false, null, 'Method not allowed.', 405);
     }
 
     requireCsrfToken();
     $input = readJsonInput();
-    $fullName = requireString($input, 'full_name', 120, 'Full name');
+    $fullName = requireString($input, 'full_name', 60, 'Full name');
     $email = requireValidEmail($input, 'email', 'Email');
-    $phone = '';
-    if (array_key_exists('phone', $input) && $input['phone'] !== null) {
-        if (!is_string($input['phone'])) {
-            jsonResponse(false, null, 'Phone must be text.', 422);
-        }
-        $phone = trim($input['phone']);
-        if ($phone !== '') {
-            $phone = requireString($input, 'phone', 24, 'Phone');
-        }
+    $contactNumber = requireString($input, 'contact_number', 15, 'Contact number');
+    $contactDigits = preg_replace('/\D/', '', $contactNumber);
+    if (!preg_match('/^[+()\d\s.-]+$/', $contactNumber) ||
+        !is_string($contactDigits) || strlen($contactDigits) < 7 || strlen($contactDigits) > 15) {
+        jsonResponse(false, null, 'Contact number must contain 7 to 15 digits and standard phone characters.', 422);
     }
 
     $password = $input['password'] ?? null;
@@ -31,52 +27,45 @@ function registerCustomer(): void
         !preg_match('/[A-Za-z]/', $password) || !preg_match('/[0-9]/', $password)) {
         jsonResponse(false, null, 'Password must be at least 8 characters and contain a letter and a number.', 422);
     }
-    if (isset($input['password_confirm']) &&
-        (!is_string($input['password_confirm']) || !hash_equals($password, $input['password_confirm']))) {
+    if (!isset($input['password_confirm']) || !is_string($input['password_confirm']) ||
+        !hash_equals($password, $input['password_confirm'])) {
         jsonResponse(false, null, 'Passwords do not match.', 422);
     }
 
     $pdo = database();
-    $existing = $pdo->prepare('SELECT id FROM users WHERE email = :email');
+    $existing = $pdo->prepare('SELECT customer_id FROM customers WHERE email = :email');
     $existing->execute(['email' => $email]);
     if ($existing->fetch()) {
         jsonResponse(false, null, 'An account already exists for that email address.', 409);
     }
 
     $statement = $pdo->prepare(
-        'INSERT INTO users (role, full_name, email, phone, password_hash)
-         VALUES (:role, :full_name, :email, :phone, :password_hash)'
+        'INSERT INTO customers (full_name, email, contact_number, password_hash)
+         VALUES (:full_name, :email, :contact_number, :password_hash)'
     );
     $statement->execute([
-        'role' => 'customer',
         'full_name' => $fullName,
         'email' => $email,
-        'phone' => $phone === '' ? null : $phone,
+        'contact_number' => $contactNumber,
         'password_hash' => password_hash($password, PASSWORD_DEFAULT),
     ]);
 
-    $userId = (int) $pdo->lastInsertId();
+    $customerId = (int) $pdo->lastInsertId();
     startSafeSession();
     session_regenerate_id(true);
-    $_SESSION['user_id'] = $userId;
-    $_SESSION['role'] = 'customer';
+    $_SESSION = [];
+    $_SESSION['customer_id'] = $customerId;
+    $_SESSION['customer_role'] = 'customer';
     $_SESSION['full_name'] = $fullName;
     $_SESSION['email'] = $email;
 
-    /* Links earlier guest bookings made with this email to the new account. */
-    $linkBookings = $pdo->prepare(
-        'UPDATE bookings SET user_id = :user_id
-         WHERE user_id IS NULL AND LOWER(email) = LOWER(:email)'
-    );
-    $linkBookings->execute(['user_id' => $userId, 'email' => $email]);
-
     jsonResponse(true, [
         'user' => [
-            'id' => $userId,
+            'id' => $customerId,
             'role' => 'customer',
             'full_name' => $fullName,
             'email' => $email,
-            'phone' => $phone === '' ? null : $phone,
+            'contact_number' => $contactNumber,
         ],
         'csrf_token' => csrfToken(),
         'redirect' => 'customer-html/overview.php',

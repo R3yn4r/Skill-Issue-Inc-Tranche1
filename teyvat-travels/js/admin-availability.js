@@ -163,9 +163,9 @@
       var held = departure ? departure.held : 0;
       var slots = departure ? Math.max(0, departure.maxCapacity - held) : 0;
       var stateClass = !departure ? "av-day--unscheduled" :
-        (departure.isUnavailable ? "av-day--unavailable" : "av-day--available");
+        (departure.status !== "Open" ? "av-day--unavailable" : "av-day--available");
       var status = !departure ? "Not scheduled" :
-        (departure.isUnavailable ? "Unavailable" : slots + " slots left");
+        (departure.status !== "Open" ? departure.status : slots + " slots left");
       var detail = !departure ? "—" :
         (confirmed + " confirmed · " + pending + " pending");
       var label = formatDate(iso) + ": " + status + (departure ? ", " + detail : ".");
@@ -236,9 +236,9 @@
     byId("av-slots-left").textContent = String(departure
       ? Math.max(0, departure.maxCapacity - departure.held) : 0);
     byId("av-capacity").value = departure ? String(departure.maxCapacity) : "";
-    byId("av-unavailable").checked = Boolean(departure && departure.isUnavailable);
-    byId("av-confirmed-warning").hidden = !byId("av-unavailable").checked ||
-      !departure || departure.held === 0;
+    byId("av-status").value = departure ? departure.status : "Open";
+    byId("av-confirmed-warning").hidden = !departure ||
+      byId("av-status").value === "Open" || departure.held === 0;
     byId("av-capacity-error").hidden = true;
     byId("av-capacity").removeAttribute("aria-invalid");
     selectedReservations = await window.TTAdmin.data.loadReservations(packageId(pkg), selectedDate);
@@ -318,8 +318,8 @@
       return;
     }
     var current = getDeparture(readDepartures(), packageId(pkg), selectedDate);
-    if (byId("av-unavailable").checked && current && current.held > 0 &&
-        !window.confirm("Pending or confirmed bookings already hold seats for this date. Marking it unavailable will not remove them. Continue?")) {
+    if (byId("av-status").value !== "Open" && current && current.held > 0 &&
+        !window.confirm("Pending or Confirmed bookings already hold seats for this date. Changing status will not remove them. Continue?")) {
       return;
     }
     var saveButton = byId("av-save");
@@ -327,9 +327,9 @@
     try {
       await window.TTAdmin.data.mutate("departures.php", "POST", {
         package_id: Number(packageId(pkg)),
-        travel_date: selectedDate,
-        capacity: capacity,
-        is_unavailable: byId("av-unavailable").checked
+        departure_date: selectedDate,
+        total_slots: capacity,
+        status: byId("av-status").value
       });
       await window.TTAdmin.data.loadDepartures();
       render();
@@ -375,9 +375,9 @@
       selectedDate = dayButton.getAttribute("data-date");
       render();
     });
-    byId("av-unavailable").addEventListener("change", function () {
+    byId("av-status").addEventListener("change", function () {
       var departure = getDeparture(readDepartures(), selectedPackageId, selectedDate);
-      byId("av-confirmed-warning").hidden = !this.checked || !departure || departure.held === 0;
+      byId("av-confirmed-warning").hidden = this.value === "Open" || !departure || departure.held === 0;
     });
     byId("av-capacity").addEventListener("input", updateDraftCapacityStats);
     byId("av-form").addEventListener("submit", saveAvailability);
@@ -398,7 +398,7 @@
     if (!departure) {
       return { ok: false, message: "Set capacity for this date in Availability first." };
     }
-    if (departure.isUnavailable) {
+    if (departure.status !== "Open") {
       return { ok: false, message: "This departure is marked unavailable in Availability." };
     }
     if (departure.held > departure.maxCapacity) {

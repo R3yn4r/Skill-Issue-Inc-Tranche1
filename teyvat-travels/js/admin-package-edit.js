@@ -499,6 +499,7 @@
   /* Loads API records, initializes the editor, and reports access or network errors. */
   async function initialize() {
     try {
+      await data.ready;
       const rows = await window.TTPackagesApi.list(true);
       rows.forEach(function (pkg) {
         packages.push(pkg);

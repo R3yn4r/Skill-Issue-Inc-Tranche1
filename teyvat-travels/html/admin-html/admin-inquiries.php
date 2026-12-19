@@ -118,40 +118,26 @@ requireAdminPage();
 
           <!-- Selected inquiry -->
           <section class="ad-card ad-card__pad inquiries-detail-card" aria-label="Selected inquiry">
-            <p class="ad-empty" id="inquiry-detail-empty">Select an inquiry to read it and prepare a reply.</p>
+            <p class="ad-empty" id="inquiry-detail-empty">Select an inquiry to read it and update its status.</p>
 
             <div id="inquiry-detail" hidden>
               <div class="inquiry-head">
                 <div>
                   <h2 class="ad-card__title inquiry-client" id="inquiry-client"></h2>
-                  <p class="ad-card__sub" id="inquiry-reference"></p>
                 </div>
                 <span class="ad-pill" id="inquiry-status"></span>
               </div>
               <p class="inquiry-created" id="inquiry-created"></p>
               <div class="inquiry-message" id="inquiry-message"></div>
 
-              <div class="inquiry-suggest" id="inquiry-suggestions">
-                <h3 class="ad-card__title">Suggested replies</h3>
-                <p class="ad-card__sub">Choose a topic, then review the response before sending.</p>
-                <div class="inquiry-chips">
-                  <button class="ad-btn" type="button" data-reply-template="pricing">Pricing</button>
-                  <button class="ad-btn" type="button" data-reply-template="group">Group size</button>
-                  <button class="ad-btn" type="button" data-reply-template="availability">Availability</button>
-                </div>
-              </div>
-
-              <div class="inquiry-reply">
-                <label class="ad-label" for="inquiry-reply">Reply message</label>
-                <textarea class="ad-textarea" id="inquiry-reply" rows="6" maxlength="2000" aria-describedby="inquiry-reply-note"></textarea>
-                <div class="inquiry-actions">
-                  <button class="ad-btn ad-btn--danger" type="button" id="inquiry-close">Close inquiry</button>
-                  <button class="ad-btn" type="button" id="inquiry-reopen" hidden>Reopen inquiry</button>
-                  <button class="ad-btn" type="button" id="inquiry-save-draft">Save draft</button>
-                  <button class="ad-btn" type="button" id="inquiry-mark-responded">Mark as responded</button>
-                  <a class="ad-btn ad-btn--primary" id="inquiry-email-draft">Open email draft <span aria-hidden="true">&#8594;</span></a>
-                </div>
-                <p class="ad-foot" id="inquiry-reply-note">The email draft opens in your mail app and nothing is sent from this page. After you send it, choose Mark as responded to move this inquiry from New to Responded.</p>
+              <div class="inquiry-actions">
+                <label class="ad-label" for="inquiry-status-select">Inquiry status</label>
+                <select class="ad-select" id="inquiry-status-select">
+                  <option value="New">New</option>
+                  <option value="Responded">Responded</option>
+                  <option value="Closed">Closed</option>
+                </select>
+                <button class="ad-btn ad-btn--primary" type="button" id="inquiry-save-status">Save status</button>
               </div>
             </div>
           </section>
@@ -164,11 +150,6 @@ requireAdminPage();
                 <div><dt>Email address</dt><dd id="inquiry-email"></dd></div>
                 <div><dt>Contact number</dt><dd id="inquiry-phone"></dd></div>
               </dl>
-              <div class="inquiry-booking" id="inquiry-booking-context" hidden>
-                <p class="inquiry-fact-label">Linked booking</p>
-                <p class="inquiry-booking__ref" id="inquiry-booking-reference"></p>
-                <a class="ad-btn inquiry-booking__link" id="inquiry-booking-link" href="admin-bookings.php" hidden>View booking <span aria-hidden="true">&#8594;</span></a>
-              </div>
             </section>
 
             <section class="ad-card ad-card__pad" aria-labelledby="inquiry-package-title">

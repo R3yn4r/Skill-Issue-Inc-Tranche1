@@ -118,7 +118,7 @@
       const left = document.createElement("div");
       left.innerHTML = '<div class="cust-booking__title">' + escHtml(booking.package_name) + '</div>' +
         '<div class="cust-booking__meta">' + escHtml(booking.nation) + ' · ' + escHtml(formatDate(booking.travel_date)) +
-        '<br><span class="cust-status">' + escHtml(booking.booking_status) + '</span> · ' + escHtml(booking.reference) + '</div>';
+        '<br><span class="cust-status">' + escHtml(booking.booking_status) + '</span> · ' + escHtml(booking.reference_no) + '</div>';
       const button = document.createElement("button");
       button.className = "cust-btn";
       button.type = "button";
@@ -140,17 +140,28 @@
     today.setHours(0, 0, 0, 0);
     const departure = new Date(parts[0], parts[1] - 1, parts[2]);
     const days = Math.ceil((departure - today) / 86400000);
-    cancel.hidden = !(days > 3 && ["Pending", "Confirmed"].includes(booking.booking_status));
+    cancel.hidden = booking.booking_status !== "Pending";
+    const itemLines = (booking.items || []).map(function (item) {
+      return '<br>' + escHtml(item.description) + ': ' + escHtml(item.quantity) +
+        ' × ₱' + Number(item.unit_price).toLocaleString("en-PH") +
+        ' = ₱' + Number(item.line_total).toLocaleString("en-PH");
+    }).join("");
+    const passengerLines = (booking.passengers || []).map(function (passenger) {
+      return '<br>' + escHtml(passenger.full_name) + ' (age ' + escHtml(passenger.age) + ')';
+    }).join("");
     document.getElementById("cust-booking-details").innerHTML =
       '<h2>' + escHtml(booking.package_name) + '</h2>' +
-      '<p class="cust-card__copy">Reference: ' + escHtml(booking.reference) +
+      '<p class="cust-card__copy">Reference: ' + escHtml(booking.reference_no) +
+      '<br>Invoice: ' + escHtml(booking.invoice_no) +
       '<br>Nation: ' + escHtml(booking.nation) +
       '<br>Departure: ' + escHtml(formatDate(booking.travel_date)) +
-      '<br>Guests: ' + escHtml(booking.guests) +
-      '<br>Total: ₱' + Number(booking.total_price).toLocaleString("en-PH") +
+      '<br>Guests: ' + escHtml(booking.num_guests) +
+      '<br>Total: ₱' + Number(booking.total_amount).toLocaleString("en-PH") +
+      itemLines +
+      '<br>Invoice due: ' + escHtml(formatDate(booking.due_date)) +
       '<br>Booking status: ' + escHtml(booking.booking_status) +
       '<br>Payment status: ' + escHtml(booking.payment_status) +
-      '<br>Notes: ' + escHtml(booking.notes || "None") + '</p>';
+      '<br>Passengers: ' + (passengerLines || "<br>None") + '</p>';
     dialog.showModal();
   }
 
@@ -165,7 +176,7 @@
         await request(new URL("api/customer.php?action=cancel-booking", root).href, {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: JSON.stringify({ id: selectedBooking.id })
+          body: JSON.stringify({ booking_id: selectedBooking.booking_id })
         });
         document.getElementById("cust-booking-dialog").close();
         loadBookings(document.querySelector(".cust-tab.is-active").dataset.custFilter);
@@ -182,12 +193,12 @@
     loadBookings("all");
   }
 
-  /* Loads and validates profile edits, password changes, and account deletion. */
+  /* Loads the editable customer fields and wires profile and password updates. */
   async function initializeProfile() {
     const data = await request(new URL("api/customer.php?action=profile", root).href, { headers: { Accept: "application/json" } });
     document.getElementById("cust-profile-name").value = data.full_name;
     document.getElementById("cust-profile-email").value = data.email;
-    document.getElementById("cust-profile-phone").value = data.phone || "";
+    document.getElementById("cust-profile-contact").value = data.contact_number;
 
     document.getElementById("cust-profile-form").addEventListener("submit", async function (event) {
       event.preventDefault();
@@ -199,8 +210,7 @@
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
           body: JSON.stringify({
             full_name: String(form.get("full_name") || "").trim(),
-            email: String(form.get("email") || "").trim(),
-            phone: String(form.get("phone") || "").trim()
+            contact_number: String(form.get("contact_number") || "").trim()
           })
         });
         message.className = "cust-message cust-message--success";
@@ -238,41 +248,50 @@
       }
     });
 
-    const deleteDialog = document.getElementById("cust-delete-dialog");
-    document.getElementById("cust-delete-account").addEventListener("click", function () { deleteDialog.showModal(); });
-    document.getElementById("cust-delete-close").addEventListener("click", function () { deleteDialog.close(); });
-    document.getElementById("cust-delete-confirm").addEventListener("click", async function () {
-      try {
-        await request(new URL("api/customer.php?action=account", root).href, {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-          body: "{}"
-        });
-        window.location.href = new URL("html/customer-signin.html", root).href;
-      } catch (error) {
-        document.getElementById("cust-profile-message").textContent = error.message;
-        deleteDialog.close();
-      }
-    });
   }
 
   /* Sends and lists customer inquiries. */
   async function initializeInquiries() {
+    const packages = await request(new URL("api/packages.php", root).href, {
+      headers: { Accept: "application/json" }
+    });
+    const packageSelect = document.getElementById("cust-inquiry-package");
+    packages.forEach(function (pkg) {
+      const option = document.createElement("option");
+      option.value = String(pkg.package_id);
+      option.textContent = pkg.package_name;
+      packageSelect.appendChild(option);
+    });
+
     async function load() {
       const rows = await request(new URL("api/customer.php?action=inquiries", root).href, { headers: { Accept: "application/json" } });
       const list = document.getElementById("cust-inquiries-list");
       list.textContent = "";
       if (rows.length === 0) {
-        list.innerHTML = '<article class="cust-card">No inquiries yet.</article>';
+        const empty = document.createElement("article");
+        empty.className = "cust-card";
+        empty.textContent = "No inquiries yet.";
+        list.appendChild(empty);
         return;
       }
       rows.forEach(function (row) {
         const card = document.createElement("article");
         card.className = "cust-card";
-        card.innerHTML = '<h3>' + escHtml(row.subject) + '</h3>' +
-          '<p class="cust-card__copy">' + escHtml(row.message) + '</p>' +
-          '<p class="cust-muted">Status: ' + escHtml(row.status) +
-          (row.admin_reply ? '<br>Reply: ' + escHtml(row.admin_reply) : "") + '</p>';
+        const title = document.createElement("h3");
+        const packageRow = packages.find(function (pkg) {
+          return Number(pkg.package_id) === Number(row.package_id);
+        });
+        title.textContent = packageRow ? packageRow.package_name : "General inquiry";
+        const body = document.createElement("p");
+        body.className = "cust-card__copy";
+        body.textContent = row.message;
+        const status = document.createElement("p");
+        status.className = "cust-muted";
+        status.textContent = "Status: " + row.inquiry_status +
+          " · Submitted " + formatDate(String(row.submitted_at).slice(0, 10));
+        card.appendChild(title);
+        card.appendChild(body);
+        card.appendChild(status);
         list.appendChild(card);
       });
     }
@@ -285,8 +304,7 @@
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
           body: JSON.stringify({
-            subject: String(form.get("subject") || "").trim(),
-            booking_reference: String(form.get("booking_reference") || "").trim(),
+            package_id: String(form.get("package_id") || ""),
             message: String(form.get("message") || "").trim()
           })
         });

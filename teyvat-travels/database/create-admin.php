@@ -8,6 +8,7 @@ if (php_sapi_name() !== 'cli') {
 
 require_once dirname(__DIR__) . DIRECTORY_SEPARATOR . 'api' . DIRECTORY_SEPARATOR . 'db.php';
 
+/* Reads and trims a line from the setup CLI when creating the first administrator. */
 function promptLine(string $prompt): string
 {
     if (function_exists('readline')) {
@@ -23,6 +24,7 @@ function promptLine(string $prompt): string
     return trim($value);
 }
 
+/* Reads an administrator password from the setup CLI, hiding it when the terminal supports secure input. */
 function promptPassword(string $prompt): string
 {
     if (DIRECTORY_SEPARATOR === '\\' && function_exists('proc_open')) {
@@ -86,17 +88,33 @@ function promptPassword(string $prompt): string
 }
 
 try {
+    $username = promptLine('Admin username: ');
+    if (!preg_match('/^[A-Za-z0-9._-]{1,50}$/', $username)) {
+        fwrite(STDERR, "Use 1 to 50 letters, numbers, dots, underscores or hyphens for the username.\n");
+        exit(1);
+    }
+
     $email = strtolower(promptLine('Admin email: '));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        fwrite(STDERR, "A valid email address is required.\n");
+    if (strlen($email) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        fwrite(STDERR, "A valid email address of 100 characters or fewer is required.\n");
+        exit(1);
+    }
+
+    $role = promptLine('Role (Director/Admin) [Director]: ');
+    $role = $role === '' ? 'Director' : ucfirst(strtolower($role));
+    if (!in_array($role, ['Director', 'Admin'], true)) {
+        fwrite(STDERR, "Role must be Director or Admin.\n");
         exit(1);
     }
 
     $pdo = database();
-    $existingAccount = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
-    $existingAccount->execute(['email' => $email]);
+    $existingAccount = $pdo->prepare(
+        'SELECT admin_id FROM users_admins
+         WHERE username = :username OR email = :email LIMIT 1'
+    );
+    $existingAccount->execute(['username' => $username, 'email' => $email]);
     if ($existingAccount->fetch() !== false) {
-        fwrite(STDERR, "An account with that email already exists.\n");
+        fwrite(STDERR, "An administrator with that username or email already exists.\n");
         exit(1);
     }
 
@@ -117,14 +135,14 @@ try {
 
     $passwordHash = password_hash($password, PASSWORD_DEFAULT);
     $createAccount = $pdo->prepare(
-        'INSERT INTO users (role, full_name, email, phone, password_hash)
-         VALUES (:role, :full_name, :email, NULL, :password_hash)'
+        'INSERT INTO users_admins (username, password_hash, email, role)
+         VALUES (:username, :password_hash, :email, :role)'
     );
     $createAccount->execute([
-        'role' => 'admin',
-        'full_name' => 'Teyvat Travels Admin',
-        'email' => $email,
+        'username' => $username,
         'password_hash' => $passwordHash,
+        'email' => $email,
+        'role' => $role,
     ]);
 
     fwrite(STDOUT, "Admin account created.\n");

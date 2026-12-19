@@ -8,6 +8,7 @@
   }
   const scriptUrl = new URL(currentScript.src);
   const apiUrl = new URL("../api/packages.php", scriptUrl);
+  const nationMapUrl = new URL("../api/nations.php", scriptUrl);
   const siteRoot = new URL("../", scriptUrl);
   let csrfToken = "";
 
@@ -77,6 +78,19 @@
     return request("GET", { admin: Boolean(admin) });
   }
 
+  /* Fetches the single server-maintained presentation map for supported nations. */
+  async function nations() {
+    const response = await fetch(nationMapUrl.href, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    });
+    const result = await response.json();
+    if (!response.ok || !result || result.ok !== true || !result.data) {
+      throw new Error(result && result.error ? result.error : "Nation details could not be loaded.");
+    }
+    return result.data;
+  }
+
   /* Creates a package through the role-protected admin API. */
   function create(packageData) {
     return request("POST", { admin: true, body: packageData });
@@ -111,6 +125,7 @@
 
   window.TTPackagesApi = {
     list: list,
+    nations: nations,
     create: create,
     update: update,
     setStatus: setStatus,

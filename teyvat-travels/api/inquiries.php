@@ -3,29 +3,28 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-/* Returns a database inquiry using the fields consumed by the admin inbox. */
+/* Formats an inquiry row for the admin inbox without unsupported subject/reply fields. */
 function inquiryView(array $row): array
 {
     return [
-        'id' => (int) $row['id'],
-        'reference' => 'INQ-' . (int) $row['id'],
-        'client' => (string) $row['client'],
+        'client_id' => (int) $row['client_id'],
+        'id' => (int) $row['client_id'],
+        'full_name' => (string) $row['full_name'],
+        'client' => (string) $row['full_name'],
         'email' => (string) $row['email'],
-        'phone' => (string) $row['phone'],
+        'contact_number' => (string) $row['contact_number'],
         'message' => (string) $row['message'],
-        'bookingReference' => $row['booking_reference'] !== null
-            ? (string) $row['booking_reference'] : '',
-        'packageId' => $row['package_id'] !== null ? (string) $row['package_id'] : '',
-        'packageCode' => $row['package_code'] !== null ? (string) $row['package_code'] : '',
-        'packageName' => $row['package_name'] !== null ? (string) $row['package_name'] : '',
-        'status' => (string) $row['status'],
-        'replyDraft' => $row['admin_reply'] !== null ? (string) $row['admin_reply'] : '',
-        'repliedAt' => $row['replied_at'] !== null ? (string) $row['replied_at'] : null,
-        'createdAt' => (string) $row['created_at'],
+        'package_id' => $row['package_id'] !== null ? (int) $row['package_id'] : null,
+        'package_code' => $row['package_code'] !== null ? (string) $row['package_code'] : '',
+        'package_name' => $row['package_name'] !== null ? (string) $row['package_name'] : '',
+        'inquiry_status' => (string) $row['inquiry_status'],
+        'status' => (string) $row['inquiry_status'],
+        'submitted_at' => (string) $row['submitted_at'],
+        'createdAt' => (string) $row['submitted_at'],
     ];
 }
 
-/* Lists and filters inquiries for an authenticated admin inbox. */
+/* Lists and filters ERD inquiries for the administrator's inbox. */
 function listInquiries(PDO $pdo): void
 {
     requireRole('admin');
@@ -36,38 +35,35 @@ function listInquiries(PDO $pdo): void
         if (!is_string($status) || !in_array($status, ['New', 'Responded', 'Closed'], true)) {
             jsonResponse(false, null, 'Inquiry status filter is invalid.', 422);
         }
-        $where[] = 'i.status = :status';
-        $params['status'] = $status;
+        $where[] = 'i.inquiry_status = :inquiry_status';
+        $params['inquiry_status'] = $status;
     }
     $search = $_GET['search'] ?? '';
     if (!is_string($search) || mb_strlen($search, 'UTF-8') > 100) {
         jsonResponse(false, null, 'Search text must be 100 characters or fewer.', 422);
     }
     if (trim($search) !== '') {
-        $where[] = 'LOWER(CONCAT_WS(\' \', i.name, i.email, i.message, i.booking_reference, p.code, p.name)) LIKE :search';
+        $where[] = 'LOWER(CONCAT_WS(\' \', i.full_name, i.email, i.contact_number,
+                     i.message, p.package_code, p.package_name)) LIKE :search';
         $params['search'] = '%' . mb_strtolower(trim($search), 'UTF-8') . '%';
     }
-
     $statement = $pdo->prepare(
-        'SELECT i.id, i.name AS client, i.email, COALESCE(u.phone, \'\') AS phone,
-                i.message, i.booking_reference, i.status, i.admin_reply, i.replied_at, i.created_at,
-                p.id AS package_id, p.code AS package_code, p.name AS package_name
-         FROM inquiries i
-         LEFT JOIN users u ON u.id = i.user_id
-         LEFT JOIN bookings b ON b.reference = i.booking_reference
-         LEFT JOIN packages p ON p.id = b.package_id
+        'SELECT i.client_id, i.full_name, i.email, i.contact_number, i.message,
+                i.package_id, i.inquiry_status, i.submitted_at,
+                p.package_code, p.package_name
+         FROM clients_inquiries i
+         LEFT JOIN tour_packages p ON p.package_id = i.package_id
          WHERE ' . implode(' AND ', $where) . '
-         ORDER BY i.created_at DESC, i.id DESC'
+         ORDER BY i.submitted_at DESC, i.client_id DESC'
     );
     $statement->execute($params);
     $items = array_map('inquiryView', $statement->fetchAll());
-
     $countsQuery = $pdo->prepare(
         'SELECT COUNT(*) AS total,
-                SUM(CASE WHEN status = \'New\' THEN 1 ELSE 0 END) AS new_count,
-                SUM(CASE WHEN status = \'Responded\' THEN 1 ELSE 0 END) AS responded_count,
-                SUM(CASE WHEN status = \'Closed\' THEN 1 ELSE 0 END) AS closed_count
-         FROM inquiries'
+                SUM(CASE WHEN inquiry_status = \'New\' THEN 1 ELSE 0 END) AS new_count,
+                SUM(CASE WHEN inquiry_status = \'Responded\' THEN 1 ELSE 0 END) AS responded_count,
+                SUM(CASE WHEN inquiry_status = \'Closed\' THEN 1 ELSE 0 END) AS closed_count
+         FROM clients_inquiries'
     );
     $countsQuery->execute();
     $counts = $countsQuery->fetch();
@@ -82,79 +78,94 @@ function listInquiries(PDO $pdo): void
     ]);
 }
 
-/* Saves an admin reply or changes the status of an inquiry in the database. */
+/* Creates a guest inquiry or links a signed-in customer inquiry to the optional package. */
+function createInquiry(PDO $pdo, array $input): void
+{
+    startSafeSession();
+    $customerId = null;
+    if (isset($_SESSION['customer_id']) && ($_SESSION['customer_role'] ?? null) === 'customer') {
+        $customerId = (int) $_SESSION['customer_id'];
+        $customerQuery = $pdo->prepare(
+            'SELECT full_name, email, contact_number FROM customers WHERE customer_id = :customer_id'
+        );
+        $customerQuery->execute(['customer_id' => $customerId]);
+        $customer = $customerQuery->fetch();
+        if (!$customer) {
+            jsonResponse(false, null, 'Customer account not found.', 404);
+        }
+        $name = (string) $customer['full_name'];
+        $email = (string) $customer['email'];
+        $contact = (string) $customer['contact_number'];
+    } else {
+        $name = requireString($input, 'full_name', 60, 'Full name');
+        $email = requireValidEmail($input, 'email', 'Email');
+        $contact = requireString($input, 'contact_number', 15, 'Contact number');
+        $digits = preg_replace('/\D/', '', $contact);
+        if (!preg_match('/^[+()\d\s.-]+$/', $contact) ||
+            !is_string($digits) || strlen($digits) < 7 || strlen($digits) > 15) {
+            jsonResponse(false, null, 'Contact number must contain 7 to 15 digits.', 422);
+        }
+    }
+    $message = requireString($input, 'message', 5000, 'Message');
+    $packageId = null;
+    if (isset($input['package_id']) && $input['package_id'] !== '') {
+        $packageId = filter_var($input['package_id'], FILTER_VALIDATE_INT);
+        if ($packageId === false || $packageId < 1) {
+            jsonResponse(false, null, 'Package is invalid.', 422);
+        }
+        $packageCheck = $pdo->prepare(
+            'SELECT package_id FROM tour_packages
+             WHERE package_id = :package_id AND status = :status'
+        );
+        $packageCheck->execute(['package_id' => $packageId, 'status' => 'Active']);
+        if (!$packageCheck->fetch()) {
+            jsonResponse(false, null, 'Package not found or inactive.', 404);
+        }
+    }
+    $insert = $pdo->prepare(
+        'INSERT INTO clients_inquiries
+          (customer_id, package_id, full_name, email, contact_number, message, inquiry_status)
+         VALUES
+          (:customer_id, :package_id, :full_name, :email, :contact_number, :message, \'New\')'
+    );
+    $insert->execute([
+        'customer_id' => $customerId,
+        'package_id' => $packageId,
+        'full_name' => $name,
+        'email' => $email,
+        'contact_number' => $contact,
+        'message' => $message,
+    ]);
+    jsonResponse(true, ['client_id' => (int) $pdo->lastInsertId()], null, 201);
+}
+
+/* Changes only inquiry_status for an administrator, as the ERD has no reply columns. */
 function updateInquiry(PDO $pdo, array $input): void
 {
     requireRole('admin');
-    $reference = requireString($input, 'reference', 20, 'Inquiry reference');
-    if (!preg_match('/^INQ-([1-9][0-9]*)$/', $reference, $matches)) {
-        jsonResponse(false, null, 'Inquiry reference is invalid.', 422);
-    }
-    $id = filter_var($matches[1], FILTER_VALIDATE_INT);
+    $id = filter_var($input['client_id'] ?? ($input['id'] ?? null), FILTER_VALIDATE_INT);
     if ($id === false || $id < 1) {
-        jsonResponse(false, null, 'Inquiry reference is invalid.', 422);
+        jsonResponse(false, null, 'A valid inquiry id is required.', 422);
     }
-
-    $status = $input['status'] ?? null;
-    if ($status !== null && (!is_string($status) ||
-        !in_array($status, ['New', 'Responded', 'Closed'], true))) {
+    $status = $input['inquiry_status'] ?? ($input['status'] ?? null);
+    if (!is_string($status) || !in_array($status, ['New', 'Responded', 'Closed'], true)) {
         jsonResponse(false, null, 'Inquiry status is invalid.', 422);
     }
-    $reply = $input['admin_reply'] ?? null;
-    if ($reply !== null && (!is_string($reply) || mb_strlen($reply, 'UTF-8') > 2000)) {
-        jsonResponse(false, null, 'Reply must be 2000 characters or fewer.', 422);
-    }
-    if ($status === null && $reply === null) {
-        jsonResponse(false, null, 'Provide a reply or inquiry status to update.', 422);
-    }
-
-    $pdo->beginTransaction();
-    try {
-        $existing = $pdo->prepare(
-            'SELECT status, admin_reply FROM inquiries WHERE id = :id FOR UPDATE'
-        );
-        $existing->execute(['id' => $id]);
-        $current = $existing->fetch();
-        if (!$current) {
-            $pdo->rollBack();
+    $statement = $pdo->prepare(
+        'UPDATE clients_inquiries SET inquiry_status = :inquiry_status WHERE client_id = :client_id'
+    );
+    $statement->execute(['inquiry_status' => $status, 'client_id' => $id]);
+    if ($statement->rowCount() === 0) {
+        $exists = $pdo->prepare('SELECT client_id FROM clients_inquiries WHERE client_id = :client_id');
+        $exists->execute(['client_id' => $id]);
+        if (!$exists->fetch()) {
             jsonResponse(false, null, 'Inquiry not found.', 404);
         }
-        $nextStatus = $status ?? (string) $current['status'];
-        $nextReply = $reply !== null ? trim($reply) : $current['admin_reply'];
-        if ($nextStatus === 'Responded' && (!is_string($nextReply) || trim($nextReply) === '')) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'Add a reply before marking the inquiry as responded.', 422);
-        }
-
-        $statement = $pdo->prepare(
-            'UPDATE inquiries
-             SET status = :status,
-                 admin_reply = :admin_reply,
-                 replied_at = CASE
-                   WHEN :responded_status = \'Responded\' THEN COALESCE(replied_at, NOW())
-                   WHEN :new_status = \'New\' THEN NULL
-                   ELSE replied_at
-                 END
-             WHERE id = :id'
-        );
-        $statement->execute([
-            'status' => $nextStatus,
-            'admin_reply' => $nextReply === null || trim((string) $nextReply) === '' ? null : $nextReply,
-            'responded_status' => $nextStatus,
-            'new_status' => $nextStatus,
-            'id' => $id,
-        ]);
-        $pdo->commit();
-    } catch (Throwable $exception) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $exception;
     }
-    jsonResponse(true, ['updated' => true, 'reference' => $reference]);
+    jsonResponse(true, ['client_id' => $id, 'inquiry_status' => $status]);
 }
 
-/* Routes the admin-only inquiry list and reply operations. */
+/* Routes guest/customer inquiry submission and admin inbox operations with CSRF on every write. */
 function handleInquiriesRequest(): void
 {
     $pdo = database();
@@ -163,9 +174,14 @@ function handleInquiriesRequest(): void
         listInquiries($pdo);
         return;
     }
-    requireCsrfToken();
-    if ($method === 'POST' && ($_GET['action'] ?? '') === 'update') {
-        updateInquiry($pdo, readJsonInput());
+    if ($method === 'POST') {
+        requireCsrfToken();
+        $input = readJsonInput();
+        if (($_GET['action'] ?? '') === 'update') {
+            updateInquiry($pdo, $input);
+        } else {
+            createInquiry($pdo, $input);
+        }
         return;
     }
     header('Allow: GET, POST');

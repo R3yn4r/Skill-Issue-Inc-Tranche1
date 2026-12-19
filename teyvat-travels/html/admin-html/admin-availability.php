@@ -147,11 +147,15 @@ requireAdminPage();
                   <input class="ad-input" id="av-capacity" type="number" inputmode="numeric" min="1" step="1" aria-describedby="av-capacity-error">
                   <p class="ad-error" id="av-capacity-error" role="alert" hidden></p>
                 </div>
-                <label class="av-checkbox" for="av-unavailable">
-                  <input type="checkbox" id="av-unavailable">
-                  <span>Mark this date unavailable</span>
-                </label>
-                <p class="ad-pub__msg av-confirmed-warning" id="av-confirmed-warning" hidden>Confirmed bookings already exist for this date. Marking it unavailable will not remove them.</p>
+                <div class="av-capacity-field">
+                  <label class="ad-label" for="av-status">Departure status</label>
+                  <select class="ad-select" id="av-status">
+                    <option value="Open">Open</option>
+                    <option value="Full">Full</option>
+                    <option value="Closed">Closed</option>
+                  </select>
+                </div>
+                <p class="ad-pub__msg av-confirmed-warning" id="av-confirmed-warning" hidden>Existing Pending and Confirmed bookings will remain when the departure status changes.</p>
                 <button class="ad-btn ad-btn--primary av-save-button" type="submit" id="av-save">Save availability</button>
               </form>
             </section>

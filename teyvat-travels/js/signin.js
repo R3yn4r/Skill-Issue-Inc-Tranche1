@@ -1,4 +1,4 @@
-/* Sign-in page behavior: email/password validation, password reveal, and real server authentication. */
+/* Administrator sign-in page behavior: username/password validation and server authentication. */
 (function () {
   "use strict";
 
@@ -7,7 +7,7 @@
     return;
   }
 
-  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const USERNAME_PATTERN = /^[A-Za-z0-9._-]{1,50}$/;
   const PASSWORD_MIN = 8;
   const REQUEST_TIMEOUT = 10000;
   const REDIRECT_DELAY = 600;
@@ -15,7 +15,7 @@
   const endpoint = (form.dataset.endpoint || "").trim();
   const successUrl = (form.dataset.successUrl || "").trim();
 
-  const emailInput = document.getElementById("si-email");
+  const usernameInput = document.getElementById("si-username");
   const passwordInput = document.getElementById("si-password");
   const rememberInput = document.getElementById("si-remember");
   const revealButton = document.getElementById("si-reveal");
@@ -23,17 +23,17 @@
   const statusBox = document.getElementById("si-status");
   const submitButton = document.getElementById("si-submit");
   const submitLabel = submitButton.querySelector(".si-submit__label");
-  const fields = [emailInput, passwordInput];
+  const fields = [usernameInput, passwordInput];
   let csrfToken = "";
 
   let isSubmitting = false;
 
   /* Returns an error message for a field, or an empty string when it is valid. */
   function getError(field) {
-    if (field === emailInput) {
+    if (field === usernameInput) {
       const value = field.value.trim();
-      if (!value) return "Enter your email.";
-      return EMAIL_PATTERN.test(value) ? "" : "Enter a valid email address.";
+      if (!value) return "Enter your username.";
+      return USERNAME_PATTERN.test(value) ? "" : "Use up to 50 letters, numbers, dots, underscores or hyphens.";
     }
 
     if (field === passwordInput) {
@@ -238,7 +238,7 @@
 
     setBusy(true);
     const result = await requestSignIn({
-      email: emailInput.value.trim(),
+      username: usernameInput.value.trim(),
       password: passwordInput.value,
       remember: rememberInput.checked
     });
@@ -252,7 +252,7 @@
 
     setBusy(false);
     if (result.status === "invalid") {
-      showStatus("Email or password is incorrect.", "error");
+      showStatus("Username or password is incorrect.", "error");
       passwordInput.value = "";
       passwordInput.focus();
     } else if (result.status === "throttled") {

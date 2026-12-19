@@ -3,48 +3,75 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db.php';
 
-/* Reports the signed-in user and issues or refreshes the session CSRF token. */
+/* Reports the current separate admin/customer session and issues its CSRF token to sign-in and account pages. */
 function currentUser(): void
 {
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
         header('Allow: GET');
         jsonResponse(false, null, 'Method not allowed.', 405);
     }
 
     startSafeSession();
     $token = csrfToken();
-    if (empty($_SESSION['user_id'])) {
-        jsonResponse(true, [
-            'authenticated' => false,
-            'user' => null,
-            'csrf_token' => $token,
-        ]);
+    $isAdmin = isset($_SESSION['admin_id']);
+    $isCustomer = isset($_SESSION['customer_id']);
+    if ($isAdmin && $isCustomer) {
+        $_SESSION = [];
+        $token = csrfToken();
+        jsonResponse(true, ['authenticated' => false, 'user' => null, 'csrf_token' => $token]);
+    }
+    if (!$isAdmin && !$isCustomer) {
+        unset($_SESSION['user_id'], $_SESSION['role']);
+        jsonResponse(true, ['authenticated' => false, 'user' => null, 'csrf_token' => $token]);
     }
 
     $pdo = database();
-    $statement = $pdo->prepare(
-        'SELECT id, role, full_name, email, phone FROM users WHERE id = :id'
-    );
-    $statement->execute(['id' => (int) $_SESSION['user_id']]);
-    $user = $statement->fetch();
-
-    if (!$user) {
-        $_SESSION = [];
+    if ($isAdmin) {
+        $adminId = filter_var($_SESSION['admin_id'], FILTER_VALIDATE_INT);
+        $statement = $pdo->prepare(
+            'SELECT admin_id, username, email, role FROM users_admins WHERE admin_id = :id'
+        );
+        $statement->execute(['id' => $adminId === false ? 0 : $adminId]);
+        $admin = $statement->fetch();
+        if (!$admin || !in_array($admin['role'], ['Director', 'Admin'], true)) {
+            $_SESSION = [];
+            $token = csrfToken();
+            jsonResponse(true, ['authenticated' => false, 'user' => null, 'csrf_token' => $token]);
+        }
         jsonResponse(true, [
-            'authenticated' => false,
-            'user' => null,
+            'authenticated' => true,
+            'actor' => 'admin',
+            'user' => [
+                'id' => (int) $admin['admin_id'],
+                'role' => (string) $admin['role'],
+                'username' => (string) $admin['username'],
+                'email' => (string) $admin['email'],
+            ],
             'csrf_token' => $token,
         ]);
     }
 
+    $customerId = filter_var($_SESSION['customer_id'], FILTER_VALIDATE_INT);
+    $statement = $pdo->prepare(
+        'SELECT customer_id, full_name, email, contact_number
+         FROM customers WHERE customer_id = :id'
+    );
+    $statement->execute(['id' => $customerId === false ? 0 : $customerId]);
+    $customer = $statement->fetch();
+    if (!$customer) {
+        $_SESSION = [];
+        $token = csrfToken();
+        jsonResponse(true, ['authenticated' => false, 'user' => null, 'csrf_token' => $token]);
+    }
     jsonResponse(true, [
         'authenticated' => true,
+        'actor' => 'customer',
         'user' => [
-            'id' => (int) $user['id'],
-            'role' => (string) $user['role'],
-            'full_name' => (string) $user['full_name'],
-            'email' => (string) $user['email'],
-            'phone' => $user['phone'] !== null ? (string) $user['phone'] : null,
+            'id' => (int) $customer['customer_id'],
+            'role' => 'customer',
+            'full_name' => (string) $customer['full_name'],
+            'email' => (string) $customer['email'],
+            'contact_number' => (string) $customer['contact_number'],
         ],
         'csrf_token' => $token,
     ]);

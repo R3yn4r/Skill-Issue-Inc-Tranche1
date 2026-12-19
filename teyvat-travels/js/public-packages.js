@@ -83,7 +83,6 @@
             '</a>' +
             '<span class="pk-card__shade" aria-hidden="true"></span>' +
             '<span class="pk-card__index" aria-hidden="true">' + number + '</span>' +
-            '<span class="pk-card__badge">' + escHtml(pkg.badge) + '</span>' +
             '<div class="pk-card__overlay">' +
               '<a class="pk-region" href="' + link + '">' + escHtml(pkg.nation) + '</a>' +
               '<h3 class="pk-title">' + escHtml(pkg.package_name) + '</h3>' +

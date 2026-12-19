@@ -11,11 +11,8 @@
   const MAX_TRAVELLERS = 10;
   const DEFAULT_TRAVELLERS = 2;
   const CLOSE_DELAY = 220;
-  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const PACKAGES = {};
-
-  const ORDER = ["mondstadt", "liyue", "inazuma", "sumeru", "fontaine", "natlan", "snezhnaya"];
 
   const VIEW_TEXT = {
     form: {
@@ -94,39 +91,9 @@
                 </section>
 
                 <section class="bk-section" aria-labelledby="bk-details-title">
-                  <h3 class="bk-h3" id="bk-details-title">Traveller details</h3>
-                  <p class="bk-section-note">Contact information for the lead traveller.</p>
-
-                  <div class="bk-row">
-                    <div class="bk-field">
-                      <label class="bk-label" for="bk-first">First name <span aria-hidden="true">*</span></label>
-                      <input class="bk-input" type="text" id="bk-first" name="first" required maxlength="60" autocomplete="given-name" placeholder="Enter first name">
-                      <p class="bk-error" id="bk-first-error" hidden></p>
-                    </div>
-                    <div class="bk-field">
-                      <label class="bk-label" for="bk-last">Last name <span aria-hidden="true">*</span></label>
-                      <input class="bk-input" type="text" id="bk-last" name="last" required maxlength="60" autocomplete="family-name" placeholder="Enter last name">
-                      <p class="bk-error" id="bk-last-error" hidden></p>
-                    </div>
-                  </div>
-
-                  <div class="bk-row">
-                    <div class="bk-field">
-                      <label class="bk-label" for="bk-email">Email address <span aria-hidden="true">*</span></label>
-                      <input class="bk-input" type="email" id="bk-email" name="email" required maxlength="120" autocomplete="email" placeholder="you@example.com">
-                      <p class="bk-error" id="bk-email-error" hidden></p>
-                    </div>
-                    <div class="bk-field">
-                      <label class="bk-label" for="bk-phone">Phone number <span aria-hidden="true">*</span></label>
-                      <input class="bk-input" type="tel" id="bk-phone" name="phone" required maxlength="24" autocomplete="tel" placeholder="Enter phone number">
-                      <p class="bk-error" id="bk-phone-error" hidden></p>
-                    </div>
-                  </div>
-
-                  <div class="bk-field">
-                    <label class="bk-label" for="bk-notes">Special requests (optional)</label>
-                    <textarea class="bk-textarea" id="bk-notes" name="notes" maxlength="500" placeholder="Accessibility needs, dietary preferences, or anything else we should know."></textarea>
-                  </div>
+                  <h3 class="bk-h3" id="bk-details-title">Passenger details</h3>
+                  <p class="bk-section-note">Enter one passenger for each guest.</p>
+                  <div id="bk-passengers"></div>
 
                   <div class="bk-field">
                     <label class="bk-check">
@@ -139,7 +106,7 @@
               </div>
 
               <div data-bk-views="review">
-                <h3 class="bk-h3">Your details</h3>
+                <h3 class="bk-h3">Passengers and booking details</h3>
                 <dl class="bk-review" id="bk-review-list"></dl>
               </div>
 
@@ -219,11 +186,7 @@
     date: byId("bk-date"),
     apiError: byId("bk-api-error"),
     travellers: byId("bk-travellers"),
-    first: byId("bk-first"),
-    last: byId("bk-last"),
-    email: byId("bk-email"),
-    phone: byId("bk-phone"),
-    notes: byId("bk-notes"),
+    passengers: byId("bk-passengers"),
     ack: byId("bk-ack"),
     img: byId("bk-img"),
     region: byId("bk-region"),
@@ -239,7 +202,8 @@
     doneMessage: byId("bk-done-message")
   };
   const stepButtons = Array.from(overlay.querySelectorAll("[data-bk-step]"));
-  const validatedFields = [els.date, els.first, els.last, els.email, els.phone, els.ack];
+  const validatedFields = [els.date, els.ack];
+  let passengerFields = [];
 
   /* Formats a number as pesos, such as 25000 to a peso sign and 25,000. */
   function formatPeso(amount) {
@@ -309,6 +273,85 @@
       const atLimit = step < 0 ? state.travellers <= MIN_TRAVELLERS : state.travellers >= MAX_TRAVELLERS;
       button.setAttribute("aria-disabled", String(atLimit));
     });
+    syncPassengerForms();
+  }
+
+  /* Builds one ERD-shaped passenger form for each selected guest in the nation booking panel. */
+  function syncPassengerForms() {
+    if (passengerFields.length === state.travellers) {
+      return;
+    }
+    els.passengers.textContent = "";
+    passengerFields = [];
+    for (let index = 0; index < state.travellers; index += 1) {
+      const fieldset = document.createElement("fieldset");
+      fieldset.className = "bk-section";
+      const legend = document.createElement("legend");
+      legend.className = "bk-h3";
+      legend.textContent = "Passenger " + (index + 1);
+      fieldset.appendChild(legend);
+
+      const passenger = {};
+      [
+        ["full_name", "Full name", "text", 60],
+        ["age", "Age", "number", 3],
+        ["contact_number", "Contact number", "tel", 15],
+        ["notes", "Notes (optional)", "text", 255]
+      ].forEach(function (fieldDefinition) {
+        const key = fieldDefinition[0];
+        const label = document.createElement("label");
+        label.className = "bk-label";
+        const input = document.createElement(key === "notes" ? "textarea" : "input");
+        const id = "bk-passenger-" + (index + 1) + "-" + key;
+        input.className = key === "notes" ? "bk-textarea" : "bk-input";
+        input.id = id;
+        input.name = id;
+        input.maxLength = fieldDefinition[3];
+        if (key !== "notes") {
+          input.type = fieldDefinition[2];
+        }
+        if (key === "age") {
+          input.min = "0";
+          input.max = "120";
+          input.inputMode = "numeric";
+        }
+        if (key !== "notes") {
+          input.required = true;
+        }
+        label.htmlFor = id;
+        label.textContent = fieldDefinition[1] + (key === "notes" ? "" : " *");
+        const error = document.createElement("p");
+        error.className = "bk-error";
+        error.id = id + "-error";
+        error.hidden = true;
+        input.addEventListener("input", handleFieldEdit);
+        fieldset.appendChild(label);
+        fieldset.appendChild(input);
+        fieldset.appendChild(error);
+        passenger[key] = input;
+      });
+      els.passengers.appendChild(fieldset);
+      passengerFields.push(passenger);
+    }
+  }
+
+  /* Validates one dynamically generated passenger field before the booking review step. */
+  function getPassengerError(field) {
+    const value = field.value.trim();
+    if (field.name.indexOf("-full_name") !== -1) {
+      return value ? "" : "Enter the passenger's full name.";
+    }
+    if (field.name.indexOf("-age") !== -1) {
+      const age = Number(value);
+      return /^\d+$/.test(value) && age >= 0 && age <= 120
+        ? "" : "Enter an age from 0 to 120.";
+    }
+    if (field.name.indexOf("-contact_number") !== -1) {
+      const digits = value.replace(/\D/g, "");
+      return /^[+()\d\s.-]+$/.test(value) && digits.length >= 7 && digits.length <= 15
+        ? "" : "Enter a contact number with 7 to 15 digits.";
+    }
+    return value.length <= 255 ? "" : "Notes must be 255 characters or fewer.";
   }
 
   /* Shows only the parts of the dialog that belong to the current step. */
@@ -334,26 +377,6 @@
         return "Choose a departure date.";
       }
       return field.value < field.min ? "Choose a date after today." : "";
-    }
-    if (field === els.first) {
-      return value ? "" : "Enter your first name.";
-    }
-    if (field === els.last) {
-      return value ? "" : "Enter your last name.";
-    }
-    if (field === els.email) {
-      if (!value) {
-        return "Enter your email address.";
-      }
-      return EMAIL_PATTERN.test(value) ? "" : "Enter a valid email address, like you@example.com.";
-    }
-    if (field === els.phone) {
-      if (!value) {
-        return "Enter your phone number.";
-      }
-      const digits = value.replace(/\D/g, "");
-      const looksValid = /^[+()\d\s.-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
-      return looksValid ? "" : "Enter a valid phone number.";
     }
     if (field === els.ack) {
       return field.checked ? "" : "Please tick this box to continue.";
@@ -385,7 +408,8 @@
   function handleFieldEdit(event) {
     const field = event.currentTarget;
     if (field.getAttribute("aria-invalid") === "true") {
-      setFieldError(field, getError(field));
+      setFieldError(field, field.name.indexOf("bk-passenger-") === 0
+        ? getPassengerError(field) : getError(field));
     }
   }
 
@@ -410,7 +434,6 @@
   /* Fills the review step with what the visitor entered. */
   function renderReview() {
     const pkg = PACKAGES[state.key];
-    const notes = els.notes.value.trim();
 
     els.reviewList.textContent = "";
     addReviewRow("Destination", pkg.name);
@@ -418,10 +441,13 @@
     addReviewRow("Duration", pkg.duration);
     addReviewRow("Departure", formatDate(els.date.value));
     addReviewRow("Travellers", state.travellers + " " + travellerWord(state.travellers));
-    addReviewRow("Lead traveller", els.first.value.trim() + " " + els.last.value.trim());
-    addReviewRow("Email", els.email.value.trim());
-    addReviewRow("Phone", els.phone.value.trim());
-    addReviewRow("Special requests", notes || "None", true);
+    passengerFields.forEach(function (passenger, index) {
+      addReviewRow("Passenger " + (index + 1), passenger.full_name.value.trim() +
+        ", age " + passenger.age.value + ", " + passenger.contact_number.value.trim());
+      if (passenger.notes.value.trim()) {
+        addReviewRow("Passenger notes", passenger.notes.value.trim(), true);
+      }
+    });
     addReviewRow("Estimated total", formatPeso(pkg.price * state.travellers));
   }
 
@@ -439,6 +465,16 @@
       if (message && !firstInvalid) {
         firstInvalid = field;
       }
+    });
+    passengerFields.forEach(function (passenger) {
+      Object.keys(passenger).forEach(function (key) {
+        const field = passenger[key];
+        const message = getPassengerError(field);
+        setFieldError(field, message);
+        if (message && !firstInvalid) {
+          firstInvalid = field;
+        }
+      });
     });
 
     if (firstInvalid) {
@@ -465,16 +501,16 @@
     const payload = {
       package_id: pkg.id,
       departure_id: state.selectedDepartureId,
-      guests: state.travellers,
-      notes: els.notes.value.trim()
+      num_guests: state.travellers,
+      passengers: passengerFields.map(function (passenger) {
+        return {
+          full_name: passenger.full_name.value.trim(),
+          age: Number(passenger.age.value),
+          contact_number: passenger.contact_number.value.trim(),
+          notes: passenger.notes.value.trim()
+        };
+      })
     };
-    if (!state.currentUser) {
-      payload.guest_name = els.first.value.trim() + " " + els.last.value.trim();
-      payload.email = els.email.value.trim();
-      payload.phone = els.phone.value.trim();
-    } else if (!state.currentUser.phone) {
-      payload.phone = els.phone.value.trim();
-    }
 
     try {
       const response = await fetch("../../api/bookings.php?action=create", {
@@ -492,12 +528,9 @@
         throw new Error(result && result.error ? result.error : "Your booking request could not be saved.");
       }
       const saved = result.data;
-      els.doneMessage.textContent = "Thank you, " + saved.guest_name +
-        "! Your request for " + pkg.name + " on " + formatDate(saved.travel_date) +
-        " has been saved as " + saved.reference + ". The total is " + formatPeso(saved.total_price) +
-        " and the status is Pending." + (!state.currentUser
-          ? " Create an account to manage this and future bookings."
-          : "");
+      els.doneMessage.textContent = "Your booking for " + pkg.name + " on " +
+        formatDate(els.date.value) + " is Pending. Reference: " + saved.reference_no +
+        ". Invoice: " + saved.invoice_no + ". Total: " + formatPeso(saved.total_amount) + ".";
       setView("done");
       els.title.focus({ preventScroll: true });
     } catch (error) {
@@ -514,6 +547,8 @@
     form.reset();
     state.travellers = DEFAULT_TRAVELLERS;
     state.selectedDepartureId = null;
+    passengerFields = [];
+    els.passengers.textContent = "";
     validatedFields.forEach(function (field) {
       setFieldError(field, "");
     });
@@ -545,6 +580,10 @@
       await refreshPackageData();
     } catch (error) {
       showPackageError(error.message || "Packages and departure dates could not be loaded.");
+      return;
+    }
+    if (!state.currentUser) {
+      window.location.href = "../customer-signin.html";
       return;
     }
 
@@ -675,9 +714,7 @@
       };
     });
 
-    const options = ORDER.filter(function (key) {
-      return Boolean(PACKAGES[key]);
-    }).map(function (key) {
+    const options = Object.keys(PACKAGES).map(function (key) {
       const option = document.createElement("option");
       option.value = key;
       option.textContent = PACKAGES[key].name;
@@ -710,13 +747,6 @@
     state.currentUser = sessionResult.data.authenticated &&
       sessionResult.data.user && sessionResult.data.user.role === "customer"
       ? sessionResult.data.user : null;
-    if (state.currentUser) {
-      const nameParts = String(state.currentUser.full_name || "").trim().split(/\s+/);
-      els.first.value = nameParts.shift() || "";
-      els.last.value = nameParts.join(" ");
-      els.email.value = state.currentUser.email || "";
-      els.phone.value = state.currentUser.phone || "";
-    }
     if (!PACKAGES[state.key]) {
       throw new Error("No active tour packages are available.");
     }

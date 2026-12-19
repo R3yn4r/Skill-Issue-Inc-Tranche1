@@ -1,4 +1,4 @@
-/* Customer sign-in/sign-up view, including real auth API requests and booking tracking. */
+/* Customer sign-in/sign-up view, including real authentication and account creation. */
 (function () {
   "use strict";
 
@@ -132,23 +132,27 @@
     }
   });
 
-  /* Registers a customer and links earlier guest bookings with the same email. */
+  /* Registers a customer account from the customer sign-up form. */
   signupForm.addEventListener("submit", async function (event) {
     event.preventDefault();
     const fullName = signupForm.elements.full_name.value.trim();
     const email = signupForm.elements.email.value.trim();
-    const phone = signupForm.elements.phone.value.trim();
+    const contactNumber = signupForm.elements.contact_number.value.trim();
     const password = signupForm.elements.password.value;
     const confirm = signupForm.elements.password_confirm.value;
 
     const nameValid = fullName !== "";
     const emailValid = emailPattern.test(email);
+    const contactValid = /^[+()\d\s.-]+$/.test(contactNumber) &&
+      contactNumber.replace(/\D/g, "").length >= 7 &&
+      contactNumber.replace(/\D/g, "").length <= 15;
     const passwordValid = password.length >= 8 &&
       /[A-Za-z]/.test(password) && /[0-9]/.test(password);
     const confirmValid = confirm !== "" && password === confirm;
 
     setBad("cust-register-name", !nameValid);
     setBad("cust-register-email", !emailValid);
+    setBad("cust-register-phone", !contactValid);
     setBad("cust-register-password", !passwordValid);
     setBad("cust-register-confirm", !confirmValid);
 
@@ -157,10 +161,12 @@
       ? "Enter your full name."
       : (!emailValid
         ? "Enter a valid email address."
-        : (!passwordValid
+        : (!contactValid
+          ? "Enter a contact number with 7 to 15 digits."
+          : (!passwordValid
           ? "Use at least 8 characters with a letter and a number."
-          : (!confirmValid ? "Passwords don\u2019t match." : "")));
-    if (!nameValid || !emailValid || !passwordValid || !confirmValid) {
+          : (!confirmValid ? "Passwords don\u2019t match." : ""))));
+    if (!nameValid || !emailValid || !contactValid || !passwordValid || !confirmValid) {
       return;
     }
 
@@ -175,7 +181,7 @@
         body: JSON.stringify({
           full_name: fullName,
           email: email,
-          phone: phone,
+          contact_number: contactNumber,
           password: password,
           password_confirm: confirm
         })
@@ -188,57 +194,4 @@
       message.textContent = error.message;
     }
   });
-
-  const trackDialog = document.getElementById("cust-track-dialog");
-  document.querySelectorAll("[data-cust-track-open]").forEach(function (button) {
-    button.addEventListener("click", function () {
-      trackDialog.showModal();
-    });
-  });
-  document.getElementById("cust-track-close").addEventListener("click", function () {
-    trackDialog.close();
-  });
-
-  /* Tracks an existing booking without exposing its details to an unsigned-in session. */
-  document.getElementById("cust-track-form").addEventListener("submit", async function (event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const reference = String(form.get("reference") || "").trim();
-    const email = String(form.get("email") || "").trim();
-    const message = document.getElementById("cust-track-message");
-    const result = document.getElementById("cust-track-result");
-    message.textContent = "";
-    result.textContent = "";
-    if (!reference || !emailPattern.test(email)) {
-      message.textContent = "Enter a valid reference and email address.";
-      return;
-    }
-    try {
-      const token = await ensureCsrfToken();
-      const data = await request(new URL("api/track.php", root).href, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": token
-        },
-        body: JSON.stringify({ reference: reference, email: email })
-      });
-      result.innerHTML =
-        '<div class="cust-track-result"><strong>' + escHtml(data.package_name) + '</strong><br>' +
-        'Reference: ' + escHtml(data.reference) + '<br>Status: ' + escHtml(data.booking_status) +
-        '<br>Departure: ' + escHtml(data.travel_date) + '</div>';
-    } catch (error) {
-      message.textContent = error.message;
-    }
-  });
-
-  /* Escapes server values before inserting booking tracking details. */
-  function escHtml(value) {
-    return String(value == null ? "" : value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
 })();

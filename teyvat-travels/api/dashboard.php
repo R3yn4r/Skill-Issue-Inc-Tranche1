@@ -3,49 +3,71 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-/* Returns the admin overview totals, recent bookings and upcoming departure capacity. */
+/* Returns Director portal KPI cards and current booking/departure summaries from the ERD tables. */
 function adminDashboard(): void
 {
     requireRole('admin');
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
         header('Allow: GET');
         jsonResponse(false, null, 'Method not allowed.', 405);
     }
-    $pdo = database();
 
+    $from = $_GET['from'] ?? '';
+    $to = $_GET['to'] ?? '';
+    $where = ['1 = 1'];
+    $params = [];
+    foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+        $value = $$key;
+        if ($value !== '') {
+            $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+            if (!$date || $date->format('Y-m-d') !== $value) {
+                jsonResponse(false, null, 'Dashboard date range is invalid.', 422);
+            }
+            $where[] = 'b.created_at ' . $operator . ' :' . $key;
+            $params[$key] = $value . ($key === 'to' ? ' 23:59:59' : ' 00:00:00');
+        }
+    }
+    if ($from !== '' && $to !== '' && $from > $to) {
+        jsonResponse(false, null, 'Dashboard start date must not be after its end date.', 422);
+    }
+
+    $pdo = database();
+    $filter = implode(' AND ', $where);
     $summaryQuery = $pdo->prepare(
-        'SELECT
-           (SELECT COUNT(*) FROM bookings) AS total_bookings,
-           (SELECT COUNT(*) FROM bookings WHERE booking_status = \'Pending\') AS pending_bookings,
-           (SELECT COUNT(*) FROM bookings WHERE booking_status = \'Confirmed\') AS confirmed_bookings,
-           (SELECT COUNT(*) FROM inquiries WHERE status = \'New\') AS new_inquiries,
-           (SELECT COUNT(*) FROM bookings
-             WHERE booking_status = \'Confirmed\' AND payment_status = \'Pending\') AS awaiting_payment,
-           (SELECT COUNT(*) FROM bookings WHERE payment_status = \'Paid\') AS paid_bookings,
-           (SELECT COALESCE(SUM(total_price), 0) FROM bookings WHERE payment_status = \'Paid\') AS paid_total'
+        'SELECT COUNT(*) AS total_bookings,
+                COALESCE(SUM(CASE WHEN b.booking_status = \'Pending\' THEN 1 ELSE 0 END), 0) AS pending_bookings,
+                COALESCE(SUM(CASE WHEN b.booking_status = \'Confirmed\' THEN 1 ELSE 0 END), 0) AS confirmed_bookings,
+                (SELECT COUNT(*) FROM tour_packages WHERE status = \'Active\') AS active_packages,
+                COALESCE(SUM(i.amount_paid), 0) AS total_revenue
+         FROM bookings_reservations b
+         JOIN invoices i ON i.booking_id = b.booking_id
+         WHERE ' . $filter
     );
-    $summaryQuery->execute();
+    $summaryQuery->execute($params);
     $summary = $summaryQuery->fetch();
 
     $recentQuery = $pdo->prepare(
-        'SELECT b.id, b.reference, b.user_id, b.guest_name AS client, b.email,
-                b.booking_status, d.travel_date, p.code AS package_code, p.nation,
-                p.name AS package_name, b.created_at
-         FROM bookings b
-         JOIN departures d ON d.id = b.departure_id
-         JOIN packages p ON p.id = b.package_id
-         ORDER BY b.created_at DESC, b.id DESC
+        'SELECT b.booking_id, i.reference_no, i.invoice_no,
+                c.full_name AS client, c.email, b.booking_status,
+                d.departure_date, p.package_code, p.nation, p.package_name, b.created_at
+         FROM bookings_reservations b
+         JOIN customers c ON c.customer_id = b.customer_id
+         JOIN departures d ON d.departure_id = b.departure_id
+         JOIN tour_packages p ON p.package_id = d.package_id
+         JOIN invoices i ON i.booking_id = b.booking_id
+         ORDER BY b.created_at DESC, b.booking_id DESC
          LIMIT 5'
     );
     $recentQuery->execute();
     $recent = array_map(static function (array $row): array {
         return [
-            'reference' => (string) $row['reference'],
+            'bookingId' => (int) $row['booking_id'],
+            'reference' => (string) $row['reference_no'],
+            'invoiceNo' => (string) $row['invoice_no'],
             'client' => (string) $row['client'],
             'email' => (string) $row['email'],
-            'customerType' => $row['user_id'] === null ? 'Guest' : 'Registered customer',
             'bookingStatus' => (string) $row['booking_status'],
-            'travelDate' => (string) $row['travel_date'],
+            'travelDate' => (string) $row['departure_date'],
             'packageCode' => (string) $row['package_code'],
             'nation' => (string) $row['nation'],
             'packageName' => (string) $row['package_name'],
@@ -54,26 +76,28 @@ function adminDashboard(): void
     }, $recentQuery->fetchAll());
 
     $departuresQuery = $pdo->prepare(
-        'SELECT d.id, d.package_id, d.travel_date, d.capacity, p.code AS package_code,
-                p.name AS package_name, p.nation,
-               COALESCE(SUM(CASE WHEN b.booking_status = \'Confirmed\' THEN b.guests ELSE 0 END), 0) AS confirmed_guests,
-               COALESCE(SUM(CASE WHEN b.booking_status IN (\'Pending\', \'Confirmed\')
-                                 THEN b.guests ELSE 0 END), 0) AS held_guests
+        'SELECT d.departure_id, d.package_id, d.departure_date, d.total_slots, d.status,
+                p.package_code, p.package_name, p.nation,
+                COALESCE(SUM(CASE WHEN b.booking_status = \'Confirmed\' THEN b.num_guests ELSE 0 END), 0) AS confirmed_guests,
+                COALESCE(SUM(CASE WHEN b.booking_status IN (\'Pending\', \'Confirmed\')
+                                  THEN b.num_guests ELSE 0 END), 0) AS held_guests
          FROM departures d
-         JOIN packages p ON p.id = d.package_id
-         LEFT JOIN bookings b ON b.departure_id = d.id
-         WHERE d.travel_date >= CURDATE() AND d.is_unavailable = 0
-         GROUP BY d.id, d.package_id, d.travel_date, d.capacity, p.code, p.name, p.nation
-         ORDER BY d.travel_date ASC
+         JOIN tour_packages p ON p.package_id = d.package_id
+         LEFT JOIN bookings_reservations b ON b.departure_id = d.departure_id
+         WHERE d.departure_date >= CURDATE() AND d.status <> \'Closed\'
+         GROUP BY d.departure_id, d.package_id, d.departure_date, d.total_slots, d.status,
+                  p.package_code, p.package_name, p.nation
+         ORDER BY d.departure_date ASC
          LIMIT 3'
     );
     $departuresQuery->execute();
     $departures = array_map(static function (array $row): array {
         return [
-            'id' => (int) $row['id'],
+            'id' => (int) $row['departure_id'],
             'packageId' => (int) $row['package_id'],
-            'travelDate' => (string) $row['travel_date'],
-            'capacity' => (int) $row['capacity'],
+            'travelDate' => (string) $row['departure_date'],
+            'capacity' => (int) $row['total_slots'],
+            'status' => (string) $row['status'],
             'confirmed' => (int) $row['confirmed_guests'],
             'held' => (int) $row['held_guests'],
             'packageCode' => (string) $row['package_code'],
@@ -87,10 +111,8 @@ function adminDashboard(): void
             'totalBookings' => (int) $summary['total_bookings'],
             'pendingBookings' => (int) $summary['pending_bookings'],
             'confirmedBookings' => (int) $summary['confirmed_bookings'],
-            'newInquiries' => (int) $summary['new_inquiries'],
-            'awaitingPayment' => (int) $summary['awaiting_payment'],
-            'paidBookings' => (int) $summary['paid_bookings'],
-            'paidTotal' => (float) $summary['paid_total'],
+            'activePackages' => (int) $summary['active_packages'],
+            'totalRevenue' => (float) $summary['total_revenue'],
         ],
         'recentBookings' => $recent,
         'upcomingDepartures' => $departures,

@@ -60,24 +60,32 @@ function readJsonInput(): array
     return get_object_vars($input);
 }
 
-/* Requires a signed-in server session before a protected JSON endpoint continues. */
+/* Requires a customer session before a customer JSON API endpoint continues. */
 function requireLogin(): array
 {
     startSafeSession();
-    if (empty($_SESSION['user_id']) || !is_int($_SESSION['user_id'])) {
+    if (empty($_SESSION['customer_id']) || !is_int($_SESSION['customer_id']) ||
+        ($_SESSION['customer_role'] ?? null) !== 'customer') {
         jsonResponse(false, null, 'Sign in is required.', 401);
     }
     return $_SESSION;
 }
 
-/* Requires the requested server-side role before a protected API operation continues. */
+/* Requires the separate administrator or customer session before a role-protected API operation continues. */
 function requireRole(string $role): array
 {
-    $session = requireLogin();
-    if (!isset($session['role']) || $session['role'] !== $role) {
+    startSafeSession();
+    $valid = $role === 'admin'
+        ? !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']) &&
+            in_array($_SESSION['admin_role'] ?? null, ['Director', 'Admin'], true)
+        : ($role === 'customer'
+            ? !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']) &&
+                ($_SESSION['customer_role'] ?? null) === 'customer'
+            : false);
+    if (!$valid) {
         jsonResponse(false, null, 'You do not have permission to perform this action.', 403);
     }
-    return $session;
+    return $_SESSION;
 }
 
 /* Issues a CSRF token for the current server-side session and stores it on that session. */
@@ -108,23 +116,25 @@ function requireCsrfToken(): void
     }
 }
 
-/* Guards an admin HTML/PHP page in Apache and redirects guests to the sign-in page. */
+/* Guards an administrator HTML/PHP page in Apache and redirects guests to the admin sign-in page. */
 function requireAdminPage(): array
 {
     startSafeSession();
-    if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? null) !== 'admin') {
+    if (empty($_SESSION['admin_id']) || !is_int($_SESSION['admin_id']) ||
+        !in_array($_SESSION['admin_role'] ?? null, ['Director', 'Admin'], true)) {
         header('Location: ../signin.html');
         exit;
     }
     return $_SESSION;
 }
 
-/* Guards a customer HTML/PHP page in Apache and redirects guests to the sign-in page. */
+/* Guards a customer HTML/PHP page in Apache and redirects guests to customer sign-in. */
 function requireCustomerPage(): array
 {
     startSafeSession();
-    if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? null) !== 'customer') {
-        header('Location: ../signin.html');
+    if (empty($_SESSION['customer_id']) || !is_int($_SESSION['customer_id']) ||
+        ($_SESSION['customer_role'] ?? null) !== 'customer') {
+        header('Location: ../customer-signin.html');
         exit;
     }
     return $_SESSION;
@@ -172,12 +182,44 @@ function requirePositiveInteger(array $input, string $key, string $label, int $m
     return $value;
 }
 
-/* Validates an email address used by the package and customer API. */
+/* Validates an email address against the 100-character customer/admin columns used by sign-in, inquiries and profiles. */
 function requireValidEmail(array $input, string $key, string $label): string
 {
-    $email = requireString($input, $key, 254, $label);
+    $email = requireString($input, $key, 100, $label);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         jsonResponse(false, null, $label . ' must be a valid email address.', 422);
     }
     return mb_strtolower($email, 'UTF-8');
+}
+
+/* Validates one ERD passenger for customer booking creation and passenger editing. */
+function validatePassengerFields($passenger, int $index): array
+{
+    if ($passenger instanceof stdClass) {
+        $passenger = get_object_vars($passenger);
+    }
+    if (!is_array($passenger)) {
+        jsonResponse(false, null, 'Passenger ' . $index . ' must be an object.', 422);
+    }
+    $name = requireString($passenger, 'full_name', 60, 'Passenger ' . $index . ' name');
+    $age = filter_var($passenger['age'] ?? null, FILTER_VALIDATE_INT);
+    if ($age === false || $age < 0 || $age > 120) {
+        jsonResponse(false, null, 'Passenger ' . $index . ' age must be a whole number from 0 to 120.', 422);
+    }
+    $contact = requireString($passenger, 'contact_number', 15, 'Passenger ' . $index . ' contact number');
+    $digits = preg_replace('/\D/', '', $contact);
+    if (!preg_match('/^[+()\d\s.-]+$/', $contact) ||
+        !is_string($digits) || strlen($digits) < 7 || strlen($digits) > 15) {
+        jsonResponse(false, null, 'Passenger ' . $index . ' contact number must contain 7 to 15 digits.', 422);
+    }
+    $notes = $passenger['notes'] ?? '';
+    if (!is_string($notes) || mb_strlen($notes, 'UTF-8') > 255) {
+        jsonResponse(false, null, 'Passenger ' . $index . ' notes must be 255 characters or fewer.', 422);
+    }
+    return [
+        'full_name' => $name,
+        'age' => $age,
+        'contact_number' => $contact,
+        'notes' => trim($notes) === '' ? null : trim($notes),
+    ];
 }

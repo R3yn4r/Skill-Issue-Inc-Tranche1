@@ -140,9 +140,13 @@
     }
   }
 
-  fillNations();
   searchInput.addEventListener("input", render);
   nationSelect.addEventListener("change", render);
   statusSelect.addEventListener("change", render);
-  loadPackages();
+  data.ready.then(function () {
+    fillNations();
+    return loadPackages();
+  }).catch(function (error) {
+    window.TTAdmin.ui.toast(error.message || "Admin data could not be loaded.", true);
+  });
 })();

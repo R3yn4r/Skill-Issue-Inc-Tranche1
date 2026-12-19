@@ -2,17 +2,9 @@
 (function () {
   "use strict";
 
-  const NATIONS = ["Mondstadt", "Liyue", "Inazuma", "Sumeru", "Fontaine", "Natlan", "Snezhnaya"];
-  const PREFIX = {
-    Mondstadt: "MOND", Liyue: "LIYU", Inazuma: "INAZ", Sumeru: "SUME",
-    Fontaine: "FONT", Natlan: "NATL", Snezhnaya: "SNEZ"
-  };
-  const IMAGES = {
-    Mondstadt: "assets/img/mondstadt.webp", Liyue: "assets/img/liyue.jpeg",
-    Inazuma: "assets/img/inazuma.webp", Sumeru: "assets/img/sumeru.webp",
-    Fontaine: "assets/img/fontaine.webp", Natlan: "assets/img/natlan.webp",
-    Snezhnaya: "assets/img/snezhnaya.webp"
-  };
+  const NATIONS = [];
+  const PREFIX = {};
+  const IMAGES = {};
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const API_ROOT = "../../api/";
   let csrfToken = "";
@@ -97,7 +89,17 @@
   async function initializeData() {
     const session = await request("auth/me.php");
     csrfToken = session.csrf_token || "";
-    const results = await Promise.all([loadBookings(), loadInquiries(), loadDepartures()]);
+    const results = await Promise.all([
+      window.TTPackagesApi.nations(),
+      loadBookings(),
+      loadInquiries(),
+      loadDepartures()
+    ]);
+    Object.keys(results[0]).forEach(function (nation) {
+      NATIONS.push(nation);
+      PREFIX[nation] = results[0][nation].code_prefix;
+      IMAGES[nation] = results[0][nation].image;
+    });
     return results;
   }
 
@@ -125,44 +127,27 @@
     }) || null;
   }
 
-  /* Creates an admin-entered booking, then refreshes the database-backed booking cache. */
-  async function createBooking(input) {
-    const departure = departureFor(input.packageId, input.travelDate);
-    if (!departure) {
-      throw new Error("Set up this departure in Availability before adding a booking.");
-    }
-    const result = await mutate("bookings.php?action=admin-create", "POST", {
-      package_id: Number(input.packageId),
-      departure_id: departure.id,
-      guests: input.guests,
-      guest_name: input.client,
-      email: input.email,
-      phone: input.phone,
-      notes: input.notes || ""
-    });
-    await loadBookings();
-    await loadDepartures();
-    return result;
-  }
-
   /* Updates a booking status or payment state through the protected admin endpoint. */
   async function updateBooking(reference, changes) {
     if (changes.bookingStatus) {
       await mutate("bookings.php?action=status", "POST", {
-        reference: reference,
+        reference_no: reference,
         status: changes.bookingStatus
       });
     }
-    if (changes.paymentStatus === "Paid") {
-      await mutate("bookings.php?action=payment", "POST", { reference: reference });
+    if (changes.paymentStatus === "Paid" || Object.prototype.hasOwnProperty.call(changes, "amount_paid")) {
+      const booking = bookings.find(function (item) {
+        return item.reference_no === reference || item.reference === reference;
+      });
+      if (!booking) {
+        throw new Error("The booking could not be found in the current admin list.");
+      }
+      await mutate("bookings.php?action=payment", "POST", {
+        reference_no: reference,
+        amount_paid: changes.amount_paid !== undefined ? changes.amount_paid : booking.total_amount
+      });
     }
     await Promise.all([loadBookings(), loadDepartures()]);
-  }
-
-  /* Deletes a booking through the admin endpoint and reloads the booking cache. */
-  async function deleteBooking(reference) {
-    await mutate("bookings.php?reference=" + encodeURIComponent(reference), "DELETE");
-    await loadBookings();
   }
 
   /* Loads reservations for a selected departure date in the admin availability panel. */
@@ -171,15 +156,12 @@
       encodeURIComponent(packageId) + "&date=" + encodeURIComponent(date));
   }
 
-  /* Saves a reply draft or status change to the admin inquiry endpoint. */
-  async function updateInquiry(reference, changes) {
-    const body = { reference: reference };
-    if (Object.prototype.hasOwnProperty.call(changes, "status")) {
-      body.status = changes.status;
-    }
-    if (Object.prototype.hasOwnProperty.call(changes, "replyDraft")) {
-      body.admin_reply = changes.replyDraft;
-    }
+  /* Updates only the ERD inquiry status and refreshes the admin inbox cache. */
+  async function updateInquiry(inquiryId, changes) {
+    const body = {
+      client_id: Number(inquiryId),
+      inquiry_status: changes.inquiry_status
+    };
     await mutate("inquiries.php?action=update", "POST", body);
     await loadInquiries();
   }
@@ -201,9 +183,7 @@
     loadPackages: loadPackages,
     departureFor: departureFor,
     loadReservations: loadReservations,
-    createBooking: createBooking,
     updateBooking: updateBooking,
-    deleteBooking: deleteBooking,
     updateInquiry: updateInquiry,
     mutate: mutate,
     request: request,

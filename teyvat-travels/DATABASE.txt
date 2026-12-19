@@ -1,20 +1,66 @@
 Teyvat Travels database
 
-ERD (one-to-many unless marked optional):
-users -> bookings (optional user_id; deleting a user unlinks the booking)
-users -> inquiries (optional user_id; deleting a user unlinks the inquiry)
-packages -> departures
-packages -> bookings
-departures -> bookings
-bookings -> inquiries (optional booking_reference)
+Text ERD
 
-Tables:
-- users: Stores customer and admin accounts, contact details, and password hashes.
-- packages: Stores the canonical tour catalog, public display details, prices, and publication status.
-- departures: Stores each package's dated departure and its seat capacity or unavailable state.
-- bookings: Stores guest or registered-customer reservations, server-calculated totals, lifecycle/payment statuses, and the time payment was recorded.
-- inquiries: Stores customer messages and optional staff replies, linked optionally to a user and booking reference.
-- auth_login_attempts: Records email/IP login failures with timestamps for database-backed throttling.
+users_admins (admin_id INT PK, username VARCHAR(50) UK, password_hash VARCHAR(255),
+email VARCHAR(100) UK, role VARCHAR(50), created_at TIMESTAMP)
+  1 -> 0..many tour_packages through tour_packages.created_by
+  0..1 -> 0..many bookings_reservations through bookings_reservations.reviewed_by
 
-Payments are represented by bookings.payment_status and bookings.payment_recorded_at; no separate
-payments table is needed for the current Payments view.
+customers (customer_id INT PK, full_name VARCHAR(60), email VARCHAR(100) UK,
+contact_number VARCHAR(15), password_hash VARCHAR(255), created_at TIMESTAMP)
+  1 -> 0..many bookings_reservations through bookings_reservations.customer_id
+  0..1 -> 0..many clients_inquiries through clients_inquiries.customer_id
+
+tour_packages (package_id INT PK, package_code VARCHAR(10) UK, created_by INT FK,
+nation VARCHAR(20), package_name VARCHAR(100), description TEXT, featured_stops TEXT,
+duration_days INT, duration_nights INT, base_price DECIMAL(10,2),
+max_group_size INT, status VARCHAR(10))
+  1 -> 0..many departures through departures.package_id
+  0..1 -> 0..many clients_inquiries through clients_inquiries.package_id
+
+departures (departure_id INT PK, package_id INT FK, departure_date DATE,
+total_slots INT, status VARCHAR(15))
+  1 -> 0..many bookings_reservations through bookings_reservations.departure_id
+
+bookings_reservations (booking_id INT PK, customer_id INT FK, departure_id INT FK,
+reviewed_by INT nullable FK, num_guests INT, booking_status VARCHAR(15),
+reviewed_at TIMESTAMP, created_at TIMESTAMP)
+  1 -> exactly 1 invoices through invoices.booking_id
+  1 -> 1..many passengers through passengers.booking_id
+
+invoices (invoice_id INT PK, booking_id INT UK/FK, invoice_no VARCHAR(20) UK,
+issue_date DATE, due_date DATE, total_amount DECIMAL(10,2),
+amount_paid DECIMAL(10,2), payment_status VARCHAR(15),
+reference_no VARCHAR(20) UK, created_at TIMESTAMP)
+  1 -> 1..many invoice_items through invoice_items.invoice_id
+
+passengers (passenger_id INT PK, booking_id INT FK, full_name VARCHAR(60),
+age INT, contact_number VARCHAR(15), notes VARCHAR(255))
+
+invoice_items (item_id INT PK, invoice_id INT FK, description VARCHAR(150),
+quantity INT, unit_price DECIMAL(10,2), line_total DECIMAL(10,2))
+
+clients_inquiries (client_id INT PK, customer_id INT nullable FK,
+package_id INT nullable FK, full_name VARCHAR(60), email VARCHAR(100),
+contact_number VARCHAR(15), message TEXT, inquiry_status VARCHAR(15),
+submitted_at TIMESTAMP)
+
+login_attempts (id INT PK, identifier VARCHAR(100), ip_address VARCHAR(45),
+attempted_at TIMESTAMP, indexed by identifier/IP/time) is the one permitted
+supporting table; add it to the ERD diagram.
+
+Table descriptions
+
+- users_admins stores administrator usernames, unique email addresses, password hashes, roles, and creation timestamps.
+- customers stores customer contact details, unique email addresses, password hashes, and creation timestamps.
+- tour_packages stores the package catalog, its creator, itinerary, duration, price, group limit, and publication status.
+- departures stores dated package departures, their total slot counts, and Open/Full/Closed status.
+- bookings_reservations stores required-customer reservations, their departure, guest count, review metadata, and booking status.
+- passengers stores the traveler details for each reservation.
+- invoices stores one uniquely numbered, referenced invoice and its due date, totals, payment status, and paid amount for a reservation.
+- invoice_items stores the priced line items belonging to an invoice.
+- clients_inquiries stores guest or customer inquiries, with an optional customer and package association.
+- login_attempts stores login identifiers, client IP addresses, and attempt timestamps for throttling.
+
+Foreign-key delete rules are documented in database/schema.sql: core account, package, departure, booking, and invoice history is restricted from deletion; optional inquiry/admin links are set to NULL; passenger and invoice-item children cascade when their parent is deleted.

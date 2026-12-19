@@ -86,7 +86,6 @@ requireAdminPage();
             <p class="ad-lead">Review requests and keep confirmation and payment status in view.</p>
           </div>
           <div class="bookings-page-actions">
-            <button class="ad-btn" type="button" id="bookings-add" disabled>+ Add booking</button>
             <button class="ad-btn" type="button" id="bookings-export" disabled>Export list</button>
           </div>
         </header>
@@ -189,48 +188,7 @@ requireAdminPage();
       <button class="ad-btn" type="button" id="detail-cancel-booking">Cancel booking</button>
       <button class="ad-btn" type="button" id="detail-complete">Mark completed</button>
       <button class="ad-btn" type="button" id="detail-paid">Mark paid</button>
-      <button class="ad-btn ad-btn--danger" type="button" id="detail-delete">Delete booking</button>
     </div>
-  </dialog>
-
-  <!-- Add a booking by hand -->
-  <dialog class="ad-dialog bookings-dialog" id="booking-add-dialog" aria-labelledby="booking-add-title">
-    <button class="bookings-dialog-close" type="button" id="booking-add-close" aria-label="Close add booking">&times;</button>
-    <h2 class="ad-dialog__title" id="booking-add-title">Add booking</h2>
-    <p class="ad-card__sub">New bookings start as Pending until you confirm them.</p>
-    <form id="booking-add-form" novalidate>
-      <div class="booking-add-fields">
-        <div>
-          <label class="ad-label" for="booking-add-client">Client name</label>
-          <input class="ad-input" id="booking-add-client" type="text" autocomplete="off" maxlength="120">
-        </div>
-        <div>
-          <label class="ad-label" for="booking-add-email">Client email</label>
-          <input class="ad-input" id="booking-add-email" type="email" autocomplete="email" maxlength="254">
-        </div>
-        <div>
-          <label class="ad-label" for="booking-add-phone">Client phone</label>
-          <input class="ad-input" id="booking-add-phone" type="tel" autocomplete="tel" maxlength="24">
-        </div>
-        <div>
-          <label class="ad-label" for="booking-add-package">Tour package</label>
-          <select class="ad-select" id="booking-add-package"></select>
-        </div>
-        <div>
-          <label class="ad-label" for="booking-add-date">Travel date</label>
-          <input class="ad-input" id="booking-add-date" type="date">
-        </div>
-        <div>
-          <label class="ad-label" for="booking-add-guests">Guests</label>
-          <input class="ad-input" id="booking-add-guests" type="number" inputmode="numeric" min="1" step="1" value="1">
-        </div>
-      </div>
-      <p class="ad-error bookings-dialog-message" id="booking-add-error" role="alert" hidden></p>
-      <div class="bookings-dialog-actions">
-        <button class="ad-btn" type="button" id="booking-add-cancel">Cancel</button>
-        <button class="ad-btn ad-btn--primary" type="submit" id="booking-add-submit">Add booking</button>
-      </div>
-    </form>
   </dialog>
 
   <div class="ad-toast" id="ad-toast" role="status" aria-live="polite"></div>

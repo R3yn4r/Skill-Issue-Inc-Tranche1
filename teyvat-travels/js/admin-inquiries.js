@@ -1,17 +1,18 @@
-/* Inquiry inbox for the admin SPA. Reads only saved records; it never creates sample inquiries. */
+/* Admin inquiry inbox for filtering saved inquiries and updating their ERD status. */
 (function () {
   "use strict";
 
   var inquiries = [];
   var packages = [];
-  var selectedReference = "";
-  var isBound = false;
+  var selectedId = null;
   var toastTimer = null;
 
+  /* Finds a page element by its stable id. */
   function byId(id) {
     return document.getElementById(id);
   }
 
+  /* Returns the shared admin data service or reports its unavailable state. */
   function data() {
     if (!window.TTAdmin || !window.TTAdmin.data) {
       throw new Error("Inquiry data is unavailable.");
@@ -19,24 +20,25 @@
     return window.TTAdmin.data;
   }
 
+  /* Resolves a package id across the API's normalized and ERD field names. */
   function packageId(pkg) {
     return String(pkg.id !== undefined ? pkg.id : pkg.package_id);
   }
 
+  /* Finds the package associated with an inquiry when one was selected. */
   function packageFor(inquiry) {
-    var id = inquiry.packageId || inquiry.package_id;
     return packages.find(function (pkg) {
-      return packageId(pkg) === String(id);
+      return packageId(pkg) === String(inquiry.package_id);
     }) || null;
   }
 
+  /* Provides a readable package label without trusting HTML from the database. */
   function packageLabel(inquiry) {
     var pkg = packageFor(inquiry);
-    return pkg ? (pkg.title || pkg.package_name) :
-      (inquiry.packageName || inquiry.packageCode || inquiry.package_code ||
-       inquiry.packageId || "General inquiry");
+    return pkg ? (pkg.title || pkg.package_name) : "General inquiry";
   }
 
+  /* Formats an inquiry submission timestamp for the inbox. */
   function formatDate(value) {
     var date = new Date(value);
     return isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString("en-GB", {
@@ -48,11 +50,9 @@
     });
   }
 
+  /* Displays a temporary success or error message to the admin. */
   function showToast(message, isError) {
     var toast = byId("inquiries-toast");
-    if (!toast) {
-      return;
-    }
     window.clearTimeout(toastTimer);
     toast.textContent = message;
     toast.classList.toggle("ad-toast--error", Boolean(isError));
@@ -63,6 +63,7 @@
     }, 3500);
   }
 
+  /* Creates a text-only element for safe inquiry list rendering. */
   function makeText(tag, className, value) {
     var node = document.createElement(tag);
     if (className) {
@@ -72,6 +73,7 @@
     return node;
   }
 
+  /* Chooses the existing visual status style for an inquiry. */
   function statusClass(status) {
     if (status === "New") {
       return "ad-pill ad-pill--pending";
@@ -79,140 +81,107 @@
     return status === "Closed" ? "ad-pill ad-pill--off" : "ad-pill";
   }
 
+  /* Finds the selected inquiry in the current API response. */
   function selectedInquiry() {
     return inquiries.find(function (inquiry) {
-      return inquiry.reference === selectedReference;
+      return Number(inquiry.client_id) === selectedId;
     }) || null;
   }
 
+  /* Filters inquiries by status and searches their ERD-backed details. */
   function filteredInquiries() {
     var query = byId("inquiries-search").value.trim().toLowerCase();
     var status = byId("inquiries-status").value;
     return inquiries.filter(function (inquiry) {
-      var matchesStatus = status === "all" || inquiry.status === status;
+      var matchesStatus = status === "all" || inquiry.inquiry_status === status;
       var haystack = [
-        inquiry.reference,
-        inquiry.client,
-        inquiry.email || "",
-        inquiry.phone || "",
+        inquiry.client_id,
+        inquiry.full_name,
+        inquiry.email,
+        inquiry.contact_number,
         inquiry.message,
         packageLabel(inquiry)
       ].join(" ").toLowerCase();
       return matchesStatus && haystack.indexOf(query) !== -1;
     }).sort(function (a, b) {
-      return Date.parse(b.createdAt) - Date.parse(a.createdAt);
+      return Date.parse(b.submitted_at) - Date.parse(a.submitted_at);
     });
   }
 
+  /* Recalculates the inbox totals from the currently loaded inquiry records. */
   function renderStats() {
     byId("inquiries-total").textContent = String(inquiries.length);
     byId("inquiries-new").textContent = String(inquiries.filter(function (item) {
-      return item.status === "New";
+      return item.inquiry_status === "New";
     }).length);
     byId("inquiries-responded").textContent = String(inquiries.filter(function (item) {
-      return item.status === "Responded";
+      return item.inquiry_status === "Responded";
+    }).length);
+    byId("inquiries-closed").textContent = String(inquiries.filter(function (item) {
+      return item.inquiry_status === "Closed";
     }).length);
   }
 
+  /* Renders the filtered inquiry buttons and the appropriate empty state. */
   function renderList(rows) {
     var list = byId("inquiries-list");
-    var empty = byId("inquiries-empty");
-    var filterEmpty = byId("inquiries-filter-empty");
     list.textContent = "";
     byId("inquiries-count").textContent = rows.length + " of " + inquiries.length + " inquiries";
-
-    empty.hidden = inquiries.length !== 0;
-    filterEmpty.hidden = inquiries.length === 0 || rows.length !== 0;
+    byId("inquiries-empty").hidden = inquiries.length !== 0;
+    byId("inquiries-filter-empty").hidden = inquiries.length === 0 || rows.length !== 0;
 
     rows.forEach(function (inquiry) {
+      var id = Number(inquiry.client_id);
       var button = document.createElement("button");
-      button.className = "inquiry-list-item" +
-        (inquiry.reference === selectedReference ? " is-selected" : "");
+      button.className = "inquiry-list-item" + (id === selectedId ? " is-selected" : "");
       button.type = "button";
-      button.setAttribute("aria-current", inquiry.reference === selectedReference ? "true" : "false");
-      button.dataset.reference = inquiry.reference;
+      button.setAttribute("aria-current", id === selectedId ? "true" : "false");
+      button.dataset.id = String(id);
 
       var top = document.createElement("span");
       top.className = "inquiry-list-item__top";
-      top.appendChild(makeText("strong", "inquiry-list-item__client", inquiry.client));
-      top.appendChild(makeText("span", statusClass(inquiry.status), inquiry.status));
+      top.appendChild(makeText("strong", "inquiry-list-item__client", inquiry.full_name));
+      top.appendChild(makeText("span", statusClass(inquiry.inquiry_status), inquiry.inquiry_status));
       button.appendChild(top);
       button.appendChild(makeText("span", "inquiry-list-item__package", packageLabel(inquiry)));
       button.appendChild(makeText("span", "inquiry-list-item__message", inquiry.message));
-      button.appendChild(makeText("span", "inquiry-list-item__date", formatDate(inquiry.createdAt)));
+      button.appendChild(makeText("span", "inquiry-list-item__date", formatDate(inquiry.submitted_at)));
       list.appendChild(button);
     });
   }
 
-  function setEmailDraft(inquiry, draft) {
-    var link = byId("inquiry-email-draft");
-    if (!inquiry.email) {
-      link.removeAttribute("href");
-      link.setAttribute("aria-disabled", "true");
-      return;
-    }
-    var subject = "Re: " + inquiry.reference + " — Teyvat Travels";
-    link.href = "mailto:" + encodeURIComponent(inquiry.email) +
-      "?subject=" + encodeURIComponent(subject) +
-      "&body=" + encodeURIComponent(draft);
-    link.removeAttribute("aria-disabled");
-  }
-
+  /* Shows the selected inquiry's saved details and current status. */
   function renderDetail(inquiry) {
-    var detail = byId("inquiry-detail");
-    var context = byId("inquiry-context");
-    var empty = byId("inquiry-detail-empty");
-    detail.hidden = !inquiry;
-    context.hidden = !inquiry;
-    empty.hidden = Boolean(inquiry);
+    byId("inquiry-detail").hidden = !inquiry;
+    byId("inquiry-context").hidden = !inquiry;
+    byId("inquiry-detail-empty").hidden = Boolean(inquiry);
     if (!inquiry) {
       return;
     }
-
-    byId("inquiry-client").textContent = inquiry.client;
-    byId("inquiry-reference").textContent = inquiry.reference;
-    byId("inquiry-email").textContent = inquiry.email || "Not provided";
-    byId("inquiry-phone").textContent = inquiry.phone || "Not provided";
-    byId("inquiry-created").textContent = formatDate(inquiry.createdAt);
+    byId("inquiry-client").textContent = inquiry.full_name;
+    byId("inquiry-email").textContent = inquiry.email;
+    byId("inquiry-phone").textContent = inquiry.contact_number;
+    byId("inquiry-created").textContent = formatDate(inquiry.submitted_at);
     byId("inquiry-package").textContent = packageLabel(inquiry);
     byId("inquiry-message").textContent = inquiry.message;
-    byId("inquiry-status").textContent = inquiry.status;
-    byId("inquiry-status").className = statusClass(inquiry.status);
-    byId("inquiry-reply").value = inquiry.replyDraft || "";
-
-    var bookingLink = byId("inquiry-booking-link");
-    if (inquiry.bookingReference) {
-      bookingLink.href = "admin-bookings.php";
-      bookingLink.hidden = false;
-      byId("inquiry-booking-reference").textContent = inquiry.bookingReference;
-      byId("inquiry-booking-context").hidden = false;
-    } else {
-      bookingLink.hidden = true;
-      byId("inquiry-booking-context").hidden = true;
-    }
-
-    byId("inquiry-mark-responded").hidden = inquiry.status !== "New";
-    byId("inquiry-close").hidden = inquiry.status === "Closed";
-    byId("inquiry-reopen").hidden = inquiry.status !== "Closed";
-    setEmailDraft(inquiry, inquiry.replyDraft || "");
-    byId("inquiry-email-draft").setAttribute("aria-disabled", inquiry.email ? "false" : "true");
+    byId("inquiry-status").textContent = inquiry.inquiry_status;
+    byId("inquiry-status").className = statusClass(inquiry.inquiry_status);
+    byId("inquiry-status-select").value = inquiry.inquiry_status;
   }
 
+  /* Refreshes counts, filtered rows, selection, and the selected inquiry details. */
   function render() {
     try {
       inquiries = data().getInquiries();
       byId("inquiries-storage-error").hidden = true;
       renderStats();
       var rows = filteredInquiries();
-      if (!rows.some(function (item) { return item.reference === selectedReference; })) {
-        selectedReference = rows.length ? rows[0].reference : "";
+      if (!rows.some(function (item) { return Number(item.client_id) === selectedId; })) {
+        selectedId = rows.length ? Number(rows[0].client_id) : null;
       }
       renderList(rows);
       renderDetail(selectedInquiry());
     } catch (error) {
-      byId("inquiries-total").textContent = "—";
-      byId("inquiries-new").textContent = "—";
-      byId("inquiries-responded").textContent = "—";
       byId("inquiries-storage-error").textContent = error.message || "Inquiries could not be loaded.";
       byId("inquiries-storage-error").hidden = false;
       byId("inquiries-list").textContent = "";
@@ -223,72 +192,39 @@
     }
   }
 
-  /* Persists a reply or status and refreshes the database-backed inquiry inbox. */
-  async function saveChanges(changes, message) {
+  /* Persists the selected ERD status and reloads the inbox from the API. */
+  async function saveStatus() {
+    var inquiry = selectedInquiry();
+    if (!inquiry) {
+      return;
+    }
     try {
-      await data().updateInquiry(selectedReference, changes);
+      await data().updateInquiry(inquiry.client_id, {
+        inquiry_status: byId("inquiry-status-select").value
+      });
       render();
-      showToast(message, false);
+      showToast("Inquiry status updated.", false);
     } catch (error) {
-      showToast(error.message || "The inquiry could not be updated.", true);
+      showToast(error.message || "The inquiry status could not be updated.", true);
     }
   }
 
+  /* Connects inbox filters, inquiry selection, and status updates to the page. */
   function bind() {
-    if (isBound) {
-      return;
-    }
-    isBound = true;
     byId("inquiries-search").addEventListener("input", render);
     byId("inquiries-status").addEventListener("change", render);
     byId("inquiries-list").addEventListener("click", function (event) {
-      var button = event.target.closest("button[data-reference]");
+      var button = event.target.closest("button[data-id]");
       if (!button) {
         return;
       }
-      selectedReference = button.dataset.reference;
+      selectedId = Number(button.dataset.id);
       render();
     });
-    byId("inquiry-suggestions").addEventListener("click", function (event) {
-      var button = event.target.closest("button[data-reply-template]");
-      if (!button) {
-        return;
-      }
-      var inquiry = selectedInquiry();
-      if (!inquiry) {
-        return;
-      }
-      var templates = {
-        pricing: "Thanks for your inquiry. Our current package prices are listed on the Teyvat Travels website. Please let us know which package you are interested in and we can share the relevant details.",
-        group: "Thanks for reaching out. Please share your preferred package and group size so we can help with the details.",
-        availability: "Thanks for your inquiry. Please share your preferred package and travel date so we can check the available options."
-      };
-      byId("inquiry-reply").value = templates[button.dataset.replyTemplate] || "";
-      setEmailDraft(inquiry, byId("inquiry-reply").value);
-    });
-    byId("inquiry-reply").addEventListener("input", function () {
-      var inquiry = selectedInquiry();
-      if (inquiry) {
-        setEmailDraft(inquiry, this.value);
-      }
-    });
-    byId("inquiry-save-draft").addEventListener("click", function () {
-      saveChanges({ replyDraft: byId("inquiry-reply").value }, "Reply draft saved.");
-    });
-    byId("inquiry-mark-responded").addEventListener("click", function () {
-      saveChanges({
-        status: "Responded",
-        replyDraft: byId("inquiry-reply").value
-      }, "Inquiry marked as responded. Open the email draft to send it.");
-    });
-    byId("inquiry-close").addEventListener("click", function () {
-      saveChanges({ status: "Closed" }, "Inquiry closed.");
-    });
-    byId("inquiry-reopen").addEventListener("click", function () {
-      saveChanges({ status: "New" }, "Inquiry reopened.");
-    });
+    byId("inquiry-save-status").addEventListener("click", saveStatus);
   }
 
+  /* Starts the inbox with the page's package labels and current API records. */
   function init(nextPackages) {
     packages = Array.isArray(nextPackages) ? nextPackages.slice() : [];
     bind();

@@ -3,181 +3,228 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
 
-/* Converts a database booking row to the shape used by the admin booking views. */
+const INVOICE_DUE_DATE_RULE = [
+    'days_after_booking' => 3,
+    'days_before_departure' => 14,
+];
+
+/* Converts a database decimal price into integer cents without floating-point arithmetic. */
+function priceToCents(string $price): int
+{
+    $parts = explode('.', $price, 2);
+    return ((int) $parts[0] * 100) +
+        (int) str_pad(substr($parts[1] ?? '0', 0, 2), 2, '0');
+}
+
+/* Creates a display-ready booking row from its customer, departure, package, and invoice records. */
 function bookingView(array $row): array
 {
     return [
-        'id' => (int) $row['id'],
-        'reference' => (string) $row['reference'],
-        'client' => (string) $row['client'],
+        'booking_id' => (int) $row['booking_id'],
+        'id' => (int) $row['booking_id'],
+        'reference_no' => (string) $row['reference_no'],
+        'reference' => (string) $row['reference_no'],
+        'invoice_no' => (string) $row['invoice_no'],
+        'invoiceNumber' => (string) $row['invoice_no'],
+        'customer_id' => (int) $row['customer_id'],
+        'customerType' => 'Customer',
+        'client' => (string) $row['full_name'],
         'email' => (string) $row['email'],
-        'phone' => (string) $row['phone'],
-        'customerType' => $row['user_id'] === null ? 'Guest' : 'Registered customer',
+        'contact_number' => (string) $row['contact_number'],
+        'phone' => (string) $row['contact_number'],
+        'package_id' => (int) $row['package_id'],
         'packageId' => (string) $row['package_id'],
-        'packageCode' => (string) $row['package_code'],
-        'packageName' => (string) $row['package_name'],
-        'packageNation' => (string) $row['nation'],
-        'departureId' => (int) $row['departure_id'],
-        'travelDate' => (string) $row['travel_date'],
-        'guests' => (int) $row['guests'],
-        'total' => (float) $row['total_price'],
+        'package_code' => (string) $row['package_code'],
+        'package_name' => (string) $row['package_name'],
+        'nation' => (string) $row['nation'],
+        'departure_id' => (int) $row['departure_id'],
+        'travel_date' => (string) $row['departure_date'],
+        'departure_date' => (string) $row['departure_date'],
+        'travelDate' => (string) $row['departure_date'],
+        'num_guests' => (int) $row['num_guests'],
+        'guests' => (int) $row['num_guests'],
+        'total' => (float) $row['total_amount'],
+        'total_amount' => (float) $row['total_amount'],
+        'total' => (float) $row['total_amount'],
+        'amount_paid' => (float) $row['amount_paid'],
+        'booking_status' => (string) $row['booking_status'],
         'bookingStatus' => (string) $row['booking_status'],
+        'payment_status' => (string) $row['payment_status'],
         'paymentStatus' => (string) $row['payment_status'],
-        'paymentRecordedAt' => $row['payment_recorded_at'] !== null
-            ? (string) $row['payment_recorded_at'] : null,
-        'notes' => $row['notes'] !== null ? (string) $row['notes'] : '',
+        'due_date' => (string) $row['due_date'],
+        'reviewed_at' => $row['reviewed_at'] !== null ? (string) $row['reviewed_at'] : null,
+        'created_at' => (string) $row['created_at'],
         'createdAt' => (string) $row['created_at'],
     ];
 }
 
-/* Generates an unused booking reference with the server's current year. */
-function newBookingReference(PDO $pdo): string
+/* Generates a collision-checked server-side invoice or reference number. */
+function newInvoiceIdentifier(PDO $pdo, string $column, string $prefix): string
 {
-    $check = $pdo->prepare('SELECT id FROM bookings WHERE reference = :reference');
+    if (!in_array($column, ['invoice_no', 'reference_no'], true)) {
+        throw new InvalidArgumentException('Unsupported invoice identifier column.');
+    }
+    $statement = $pdo->prepare('SELECT invoice_id FROM invoices WHERE ' . $column . ' = :value');
     for ($attempt = 0; $attempt < 5; $attempt++) {
-        $reference = 'TT-' . date('Y') . '-' . strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
-        $check->execute(['reference' => $reference]);
-        if (!$check->fetch()) {
-            return $reference;
+        $number = $prefix . strtoupper(bin2hex(random_bytes(5)));
+        $statement->execute(['value' => $number]);
+        if (!$statement->fetch()) {
+            return $number;
         }
     }
-    throw new RuntimeException('Could not generate an available booking reference.');
+    throw new RuntimeException('Could not generate an available invoice identifier.');
 }
 
-/* Creates a booking while locking its departure row so capacity cannot be overbooked. */
-function createBooking(PDO $pdo, array $input, bool $adminCreated): void
+/* Creates a customer booking, invoice, fare line, and every passenger in one locked transaction. */
+function createBooking(PDO $pdo, array $input): void
 {
-    $packageId = requirePositiveInteger($input, 'package_id', 'Package', PHP_INT_MAX);
+    $session = requireLogin();
+    $customerId = (int) $session['customer_id'];
     $departureId = requirePositiveInteger($input, 'departure_id', 'Departure', PHP_INT_MAX);
-    $guests = requirePositiveInteger($input, 'guests', 'Guests', 100);
-    $notes = $input['notes'] ?? '';
-    if (!is_string($notes) || mb_strlen($notes, 'UTF-8') > 1000) {
-        jsonResponse(false, null, 'Notes must be 1000 characters or fewer.', 422);
+    $guestCount = requirePositiveInteger($input, 'num_guests', 'Guests', 100);
+    $passengerInputs = $input['passengers'] ?? null;
+    if (!is_array($passengerInputs) || count($passengerInputs) !== $guestCount) {
+        jsonResponse(false, null, 'Enter exactly one passenger for each guest.', 422);
     }
-
-    $userId = null;
-    if (!$adminCreated) {
-        startSafeSession();
-        if (($_SESSION['role'] ?? null) === 'customer' && isset($_SESSION['user_id'])) {
-            $userId = (int) $_SESSION['user_id'];
+    $passengers = [];
+    foreach (array_values($passengerInputs) as $index => $passengerInput) {
+        $passengers[] = validatePassengerFields($passengerInput, $index + 1);
+    }
+    $requestedPackageId = null;
+    if (isset($input['package_id'])) {
+        $requestedPackageId = filter_var($input['package_id'], FILTER_VALIDATE_INT);
+        if ($requestedPackageId === false || $requestedPackageId < 1) {
+            jsonResponse(false, null, 'Package is invalid.', 422);
         }
     }
 
     $pdo->beginTransaction();
     try {
         $departureQuery = $pdo->prepare(
-            'SELECT d.id, d.package_id, d.travel_date, d.capacity, d.is_unavailable,
-                    p.base_price, p.max_group, p.status
+            'SELECT d.departure_id, d.package_id, d.departure_date, d.total_slots, d.status,
+                    p.package_name, p.base_price, p.max_group_size, p.status AS package_status
              FROM departures d
-             JOIN packages p ON p.id = d.package_id
-             WHERE d.id = :departure_id AND d.package_id = :package_id
+             JOIN tour_packages p ON p.package_id = d.package_id
+             WHERE d.departure_id = :departure_id
              FOR UPDATE'
         );
-        $departureQuery->execute([
-            'departure_id' => $departureId,
-            'package_id' => $packageId,
-        ]);
+        $departureQuery->execute(['departure_id' => $departureId]);
         $departure = $departureQuery->fetch();
-        if (!$departure) {
+        if (!$departure || ($requestedPackageId !== null &&
+            (int) $departure['package_id'] !== (int) $requestedPackageId)) {
             $pdo->rollBack();
-            jsonResponse(false, ['field' => 'departure_id'], 'Invalid package or departure.', 422);
+            jsonResponse(false, null, 'Package or departure was not found.', 404);
         }
-        if ($departure['status'] !== 'Active') {
+        if ($departure['package_status'] !== 'Active' || $departure['status'] !== 'Open' ||
+            $departure['departure_date'] < date('Y-m-d')) {
             $pdo->rollBack();
-            jsonResponse(false, ['field' => 'package_id'], 'This package is not currently available for booking.', 422);
+            jsonResponse(false, null, 'This departure is not open for booking.', 422);
         }
-        if ((int) $departure['is_unavailable'] === 1 ||
-            $departure['travel_date'] <= date('Y-m-d')) {
+        if ($guestCount > (int) $departure['max_group_size']) {
             $pdo->rollBack();
-            jsonResponse(false, ['field' => 'departure_id'], 'Departure is in the past or unavailable.', 422);
-        }
-        if ($guests > (int) $departure['max_group']) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'The guest count exceeds this package’s maximum group size.', 422);
+            jsonResponse(false, null, 'The guest count exceeds this package maximum group size.', 422);
         }
 
         $heldQuery = $pdo->prepare(
-            'SELECT COALESCE(SUM(guests), 0)
-             FROM bookings
+            'SELECT COALESCE(SUM(num_guests), 0)
+             FROM bookings_reservations
              WHERE departure_id = :departure_id
                AND booking_status IN (\'Pending\', \'Confirmed\')'
         );
         $heldQuery->execute(['departure_id' => $departureId]);
-        $heldGuests = (int) $heldQuery->fetchColumn();
-        $remaining = (int) $departure['capacity'] - $heldGuests;
-        if ($guests > $remaining) {
+        $available = (int) $departure['total_slots'] - (int) $heldQuery->fetchColumn();
+        if ($guestCount > $available) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Only ' . max(0, $remaining) .
+            jsonResponse(false, null, 'Only ' . max(0, $available) .
                 ' slots remain for this departure.', 409);
         }
 
-        if ($userId !== null) {
-            $userQuery = $pdo->prepare(
-                'SELECT full_name, email, phone FROM users WHERE id = :id AND role = :role'
-            );
-            $userQuery->execute(['id' => $userId, 'role' => 'customer']);
-            $user = $userQuery->fetch();
-            if (!$user) {
-                $pdo->rollBack();
-                jsonResponse(false, null, 'Your customer account could not be loaded.', 401);
-            }
-            $guestName = (string) $user['full_name'];
-            $email = (string) $user['email'];
-            $phone = $user['phone'] !== null ? (string) $user['phone'] : '';
-            if ($phone === '') {
-                $phone = requireString($input, 'phone', 24, 'Phone');
-            }
-        } else {
-            $guestName = requireString($input, 'guest_name', 120, 'Name');
-            $email = requireValidEmail($input, 'email', 'Email');
-            $phone = requireString($input, 'phone', 24, 'Phone');
-        }
-        $phoneDigits = preg_replace('/\D/', '', $phone);
-        $phoneCharactersValid = preg_match('/^[+\x28\x29\d\s.-]+$/', $phone) === 1;
-        if (!$phoneCharactersValid ||
-            !is_string($phoneDigits) || strlen($phoneDigits) < 7 || strlen($phoneDigits) > 15) {
+        $unitPriceCents = priceToCents((string) $departure['base_price']);
+        $totalCents = $unitPriceCents * $guestCount;
+        if ($totalCents > 9999999999) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Phone must contain 7 to 15 digits and only standard phone characters.', 422);
+            jsonResponse(false, null, 'The invoice total exceeds the supported amount.', 422);
+        }
+        $totalAmount = intdiv($totalCents, 100) . '.' .
+            str_pad((string) ($totalCents % 100), 2, '0', STR_PAD_LEFT);
+        $issued = new DateTimeImmutable('today');
+        $bookingDue = $issued->modify('+' . INVOICE_DUE_DATE_RULE['days_after_booking'] . ' days');
+        $departureDue = (new DateTimeImmutable((string) $departure['departure_date']))
+            ->modify('-' . INVOICE_DUE_DATE_RULE['days_before_departure'] . ' days');
+        $dueDate = $bookingDue < $departureDue ? $bookingDue : $departureDue;
+        $invoiceNo = newInvoiceIdentifier($pdo, 'invoice_no', 'INV-');
+        $referenceNo = newInvoiceIdentifier($pdo, 'reference_no', 'TT-');
+
+        $bookingInsert = $pdo->prepare(
+            'INSERT INTO bookings_reservations
+              (customer_id, departure_id, reviewed_by, num_guests, booking_status)
+             VALUES
+              (:customer_id, :departure_id, NULL, :num_guests, \'Pending\')'
+        );
+        $bookingInsert->execute([
+            'customer_id' => $customerId,
+            'departure_id' => $departureId,
+            'num_guests' => $guestCount,
+        ]);
+        $bookingId = (int) $pdo->lastInsertId();
+
+        $invoiceInsert = $pdo->prepare(
+            'INSERT INTO invoices
+              (booking_id, invoice_no, issue_date, due_date, total_amount, amount_paid,
+               payment_status, reference_no)
+             VALUES
+              (:booking_id, :invoice_no, :issue_date, :due_date, :total_amount, 0.00,
+               \'Unpaid\', :reference_no)'
+        );
+        $invoiceInsert->execute([
+            'booking_id' => $bookingId,
+            'invoice_no' => $invoiceNo,
+            'issue_date' => $issued->format('Y-m-d'),
+            'due_date' => $dueDate->format('Y-m-d'),
+            'total_amount' => $totalAmount,
+            'reference_no' => $referenceNo,
+        ]);
+        $invoiceId = (int) $pdo->lastInsertId();
+
+        $itemInsert = $pdo->prepare(
+            'INSERT INTO invoice_items
+              (invoice_id, description, quantity, unit_price, line_total)
+             VALUES
+              (:invoice_id, :description, :quantity, :unit_price, :line_total)'
+        );
+        $itemInsert->execute([
+            'invoice_id' => $invoiceId,
+            'description' => 'Package fare: ' . $departure['package_name'],
+            'quantity' => $guestCount,
+            'unit_price' => $departure['base_price'],
+            'line_total' => $totalAmount,
+        ]);
+
+        $passengerInsert = $pdo->prepare(
+            'INSERT INTO passengers (booking_id, full_name, age, contact_number, notes)
+             VALUES (:booking_id, :full_name, :age, :contact_number, :notes)'
+        );
+        foreach ($passengers as $passenger) {
+            $passengerInsert->execute($passenger + ['booking_id' => $bookingId]);
         }
 
-        $priceParts = explode('.', (string) $departure['base_price'], 2);
-        $whole = (int) $priceParts[0];
-        $fraction = (int) str_pad(substr($priceParts[1] ?? '0', 0, 2), 2, '0');
-        $totalCents = ($whole * 100 + $fraction) * $guests;
-        $totalPrice = intdiv($totalCents, 100) . '.' .
-            str_pad((string) ($totalCents % 100), 2, '0', STR_PAD_LEFT);
-        $reference = newBookingReference($pdo);
-
-        $insert = $pdo->prepare(
-            'INSERT INTO bookings
-              (reference, user_id, guest_name, email, phone, package_id, departure_id,
-               guests, total_price, booking_status, payment_status, notes)
-             VALUES
-              (:reference, :user_id, :guest_name, :email, :phone, :package_id, :departure_id,
-               :guests, :total_price, \'Pending\', \'Pending\', :notes)'
+        $newStatus = $guestCount === $available ? 'Full' : 'Open';
+        $departureUpdate = $pdo->prepare(
+            'UPDATE departures SET status = :status WHERE departure_id = :departure_id'
         );
-        $insert->execute([
-            'reference' => $reference,
-            'user_id' => $userId,
-            'guest_name' => $guestName,
-            'email' => $email,
-            'phone' => $phone,
-            'package_id' => $packageId,
-            'departure_id' => $departureId,
-            'guests' => $guests,
-            'total_price' => $totalPrice,
-            'notes' => trim($notes) === '' ? null : trim($notes),
-        ]);
+        $departureUpdate->execute(['status' => $newStatus, 'departure_id' => $departureId]);
         $pdo->commit();
 
         jsonResponse(true, [
-            'reference' => $reference,
-            'guest_name' => $guestName,
-            'email' => $email,
-            'travel_date' => (string) $departure['travel_date'],
-            'guests' => $guests,
-            'total_price' => (float) $totalPrice,
+            'booking_id' => $bookingId,
+            'invoice_no' => $invoiceNo,
+            'reference_no' => $referenceNo,
+            'departure_date' => (string) $departure['departure_date'],
+            'num_guests' => $guestCount,
+            'total_amount' => (float) $totalAmount,
+            'due_date' => $dueDate->format('Y-m-d'),
             'booking_status' => 'Pending',
+            'payment_status' => 'Unpaid',
         ], null, 201);
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
@@ -187,51 +234,51 @@ function createBooking(PDO $pdo, array $input, bool $adminCreated): void
     }
 }
 
-/* Returns filtered, sorted and paginated booking rows to an authenticated admin. */
+/* Lists and filters admin bookings with invoice references and live payment status. */
 function listBookings(PDO $pdo): void
 {
     requireRole('admin');
-    $statuses = ['Pending', 'Confirmed', 'Cancelled', 'Completed', 'Rejected'];
     $where = ['1 = 1'];
     $params = [];
-
-    if (isset($_GET['payment_view']) && $_GET['payment_view'] === '1') {
-        $where[] = 'b.booking_status IN (\'Confirmed\', \'Completed\')';
-    }
     $status = $_GET['status'] ?? 'all';
     if ($status !== 'all') {
-        if (!is_string($status) || !in_array($status, $statuses, true)) {
+        if (!is_string($status) ||
+            !in_array($status, ['Pending', 'Confirmed', 'Cancelled', 'Completed', 'Rejected'], true)) {
             jsonResponse(false, null, 'Booking status filter is invalid.', 422);
         }
-        $where[] = 'b.booking_status = :status';
-        $params['status'] = $status;
+        $where[] = 'b.booking_status = :booking_status';
+        $params['booking_status'] = $status;
     }
     $paymentStatus = $_GET['payment_status'] ?? 'all';
     if ($paymentStatus !== 'all') {
-        if (!in_array($paymentStatus, ['Pending', 'Paid'], true)) {
+        if (!is_string($paymentStatus) ||
+            !in_array($paymentStatus, ['Unpaid', 'Partially Paid', 'Paid', 'Overdue'], true)) {
             jsonResponse(false, null, 'Payment status filter is invalid.', 422);
         }
-        $where[] = 'b.payment_status = :payment_status';
+        $where[] = '(CASE WHEN i.amount_paid >= i.total_amount THEN \'Paid\'
+                      WHEN i.due_date < CURDATE() THEN \'Overdue\'
+                      WHEN i.amount_paid > 0 THEN \'Partially Paid\'
+                      ELSE \'Unpaid\' END) = :payment_status';
         $params['payment_status'] = $paymentStatus;
     }
-    if (isset($_GET['package_id']) && $_GET['package_id'] !== 'all') {
-        $packageId = filter_var($_GET['package_id'], FILTER_VALIDATE_INT);
+    $packageId = $_GET['package_id'] ?? null;
+    if ($packageId !== null && $packageId !== '' && $packageId !== 'all') {
+        $packageId = filter_var($packageId, FILTER_VALIDATE_INT);
         if ($packageId === false || $packageId < 1) {
             jsonResponse(false, null, 'Package filter is invalid.', 422);
         }
-        $where[] = 'b.package_id = :package_id';
+        $where[] = 'p.package_id = :package_id';
         $params['package_id'] = $packageId;
     }
-    foreach (['date' => 'date', 'date_from' => 'date_from', 'date_to' => 'date_to'] as $queryKey => $paramKey) {
-        if (isset($_GET[$queryKey]) && $_GET[$queryKey] !== '' && $_GET[$queryKey] !== 'all') {
-            $date = $_GET[$queryKey];
-            $parsed = is_string($date) ? DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
-            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+    foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+        $value = $_GET[$key] ?? null;
+        if ($value !== null && $value !== '') {
+            $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
+            if (!$date || $date->format('Y-m-d') !== $value) {
                 jsonResponse(false, null, 'A date filter is invalid.', 422);
             }
-            $where[] = 'd.travel_date ' . ($queryKey === 'date' ? '=' : ($queryKey === 'date_from' ? '>=' : '<=')) .
-                ' :' . $paramKey;
-            $params[$paramKey] = $date;
+            $where[] = 'd.departure_date ' . $operator . ' :' . $key;
+            $params[$key] = $value;
         }
     }
     $search = $_GET['search'] ?? '';
@@ -239,29 +286,25 @@ function listBookings(PDO $pdo): void
         jsonResponse(false, null, 'Search text must be 100 characters or fewer.', 422);
     }
     if (trim($search) !== '') {
-        $where[] = 'LOWER(CONCAT_WS(\' \', b.reference, b.guest_name, b.email, p.name, p.code, p.nation)) LIKE :search';
+        $where[] = 'LOWER(CONCAT_WS(\' \', i.reference_no, i.invoice_no,
+                     c.full_name, c.email, p.package_name, p.package_code)) LIKE :search';
         $params['search'] = '%' . mb_strtolower(trim($search), 'UTF-8') . '%';
     }
-
     $page = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT);
     $perPage = filter_var($_GET['per_page'] ?? 25, FILTER_VALIDATE_INT);
     if ($page === false || $page < 1 || $perPage === false || $perPage < 1 || $perPage > 100) {
         jsonResponse(false, null, 'Pagination values are invalid.', 422);
     }
     $sortColumns = [
-        'client' => 'b.guest_name',
-        'travelDate' => 'd.travel_date',
-        'guests' => 'b.guests',
-        'total' => 'b.total_price',
+        'client' => 'c.full_name',
+        'travelDate' => 'd.departure_date',
+        'guests' => 'b.num_guests',
+        'total' => 'i.total_amount',
         'createdAt' => 'b.created_at',
         'bookingStatus' => 'b.booking_status',
     ];
     $sortKey = $_GET['sort'] ?? 'createdAt';
-    $directionInput = $_GET['direction'] ?? 'desc';
-    if (!is_string($directionInput)) {
-        jsonResponse(false, null, 'Sort options are invalid.', 422);
-    }
-    $direction = strtolower($directionInput);
+    $direction = strtolower((string) ($_GET['direction'] ?? 'desc'));
     if (!is_string($sortKey) || !isset($sortColumns[$sortKey]) ||
         !in_array($direction, ['asc', 'desc'], true)) {
         jsonResponse(false, null, 'Sort options are invalid.', 422);
@@ -270,25 +313,32 @@ function listBookings(PDO $pdo): void
     $filterSql = implode(' AND ', $where);
     $count = $pdo->prepare(
         'SELECT COUNT(*)
-         FROM bookings b
-         JOIN departures d ON d.id = b.departure_id
-         JOIN packages p ON p.id = b.package_id
+         FROM bookings_reservations b
+         JOIN customers c ON c.customer_id = b.customer_id
+         JOIN departures d ON d.departure_id = b.departure_id
+         JOIN tour_packages p ON p.package_id = d.package_id
+         JOIN invoices i ON i.booking_id = b.booking_id
          WHERE ' . $filterSql
     );
     $count->execute($params);
     $total = (int) $count->fetchColumn();
-
     $offset = ($page - 1) * $perPage;
     $statement = $pdo->prepare(
-        'SELECT b.id, b.reference, b.user_id, b.guest_name AS client, b.email, b.phone,
-                b.package_id, p.code AS package_code, p.name AS package_name, p.nation,
-                b.departure_id, d.travel_date, b.guests, b.total_price, b.booking_status,
-                b.payment_status, b.payment_recorded_at, b.notes, b.created_at
-         FROM bookings b
-         JOIN departures d ON d.id = b.departure_id
-         JOIN packages p ON p.id = b.package_id
+        'SELECT b.booking_id, b.customer_id, c.full_name, c.email, c.contact_number,
+                d.departure_id, d.departure_date, p.package_id, p.package_code, p.package_name, p.nation,
+                b.num_guests, b.booking_status, b.reviewed_at, b.created_at,
+                i.invoice_no, i.reference_no, i.due_date, i.total_amount, i.amount_paid,
+                CASE WHEN i.amount_paid >= i.total_amount THEN \'Paid\'
+                     WHEN i.due_date < CURDATE() THEN \'Overdue\'
+                     WHEN i.amount_paid > 0 THEN \'Partially Paid\'
+                     ELSE \'Unpaid\' END AS payment_status
+         FROM bookings_reservations b
+         JOIN customers c ON c.customer_id = b.customer_id
+         JOIN departures d ON d.departure_id = b.departure_id
+         JOIN tour_packages p ON p.package_id = d.package_id
+         JOIN invoices i ON i.booking_id = b.booking_id
          WHERE ' . $filterSql . '
-         ORDER BY ' . $sortColumns[$sortKey] . ' ' . strtoupper($direction) . ', b.id DESC
+         ORDER BY ' . $sortColumns[$sortKey] . ' ' . strtoupper($direction) . ', b.booking_id DESC
          LIMIT :limit OFFSET :offset'
     );
     foreach ($params as $key => $value) {
@@ -297,191 +347,173 @@ function listBookings(PDO $pdo): void
     $statement->bindValue(':limit', $perPage, PDO::PARAM_INT);
     $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
     $statement->execute();
-    $rows = array_map('bookingView', $statement->fetchAll());
-
-    $summaryQuery = $pdo->prepare(
-        'SELECT COUNT(*) AS total,
-                SUM(CASE WHEN booking_status = \'Pending\' THEN 1 ELSE 0 END) AS pending,
-                SUM(CASE WHEN booking_status = \'Confirmed\' THEN 1 ELSE 0 END) AS confirmed,
-                SUM(CASE WHEN booking_status = \'Confirmed\' THEN total_price ELSE 0 END) AS confirmed_revenue
-         FROM bookings'
-    );
-    $summaryQuery->execute();
-    $summary = $summaryQuery->fetch();
-
+    $items = array_map('bookingView', $statement->fetchAll());
     jsonResponse(true, [
-        'items' => $rows,
+        'items' => $items,
         'pagination' => [
             'page' => $page,
             'per_page' => $perPage,
             'total' => $total,
             'total_pages' => max(1, (int) ceil($total / $perPage)),
         ],
-        'summary' => [
-            'total' => (int) $summary['total'],
-            'pending' => (int) ($summary['pending'] ?? 0),
-            'confirmed' => (int) ($summary['confirmed'] ?? 0),
-            'confirmed_revenue' => (float) ($summary['confirmed_revenue'] ?? 0),
-        ],
     ]);
 }
 
-/* Applies an allowed admin booking-state transition while serializing departure capacity changes. */
+/* Updates an admin-reviewed booking status and stamps the reviewer and review time. */
 function updateBookingStatus(PDO $pdo, array $input): void
 {
-    requireRole('admin');
-    $reference = requireString($input, 'reference', 32, 'Booking reference');
+    $admin = requireRole('admin');
+    $reference = requireString($input, 'reference_no', 20, 'Booking reference');
     $status = $input['status'] ?? null;
-    $allowed = ['Pending', 'Confirmed', 'Cancelled', 'Completed', 'Rejected'];
-    if (!is_string($status) || !in_array($status, $allowed, true)) {
+    $statuses = ['Pending', 'Confirmed', 'Cancelled', 'Completed', 'Rejected'];
+    if (!is_string($status) || !in_array($status, $statuses, true)) {
         jsonResponse(false, null, 'Booking status is invalid.', 422);
     }
 
-    $lookup = $pdo->prepare('SELECT departure_id FROM bookings WHERE reference = :reference');
-    $lookup->execute(['reference' => $reference]);
-    $departureId = $lookup->fetchColumn();
-    if ($departureId === false) {
-        jsonResponse(false, null, 'Booking not found.', 404);
-    }
-
     $pdo->beginTransaction();
     try {
-        $departure = $pdo->prepare(
-            'SELECT capacity, is_unavailable, travel_date
-             FROM departures WHERE id = :id FOR UPDATE'
+        $find = $pdo->prepare(
+            'SELECT b.booking_id, b.departure_id, b.booking_status, d.status AS departure_status,
+                    d.total_slots, d.departure_date, b.num_guests, i.reference_no
+             FROM bookings_reservations b
+             JOIN departures d ON d.departure_id = b.departure_id
+             JOIN invoices i ON i.booking_id = b.booking_id
+             WHERE i.reference_no = :reference_no
+             FOR UPDATE'
         );
-        $departure->execute(['id' => (int) $departureId]);
-        $departureRow = $departure->fetch();
-        $bookingQuery = $pdo->prepare(
-            'SELECT booking_status FROM bookings WHERE reference = :reference FOR UPDATE'
-        );
-        $bookingQuery->execute(['reference' => $reference]);
-        $booking = $bookingQuery->fetch();
-        if (!$departureRow || !$booking) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'Booking not found.', 404);
-        }
-
-        $current = (string) $booking['booking_status'];
-        $transitions = [
-            'Pending' => ['Confirmed', 'Cancelled', 'Rejected'],
-            'Confirmed' => ['Cancelled', 'Completed'],
-            'Cancelled' => [],
-            'Completed' => [],
-            'Rejected' => [],
-        ];
-        if ($status !== $current && !in_array($status, $transitions[$current], true)) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'This booking cannot be changed from ' . $current . ' to ' . $status . '.', 409);
-        }
-        if ($status === 'Completed' && $departureRow['travel_date'] > date('Y-m-d')) {
-            $pdo->rollBack();
-            jsonResponse(false, null, 'A future departure cannot be marked completed.', 409);
-        }
-        if ($status === 'Confirmed') {
-            if ((int) $departureRow['is_unavailable'] === 1) {
-                $pdo->rollBack();
-                jsonResponse(false, null, 'This departure is unavailable and cannot be confirmed.', 409);
-            }
-            $held = $pdo->prepare(
-                'SELECT COALESCE(SUM(guests), 0)
-                 FROM bookings
-                 WHERE departure_id = :departure_id
-                   AND booking_status IN (\'Pending\', \'Confirmed\')'
-            );
-            $held->execute(['departure_id' => (int) $departureId]);
-            if ((int) $held->fetchColumn() > (int) $departureRow['capacity']) {
-                $pdo->rollBack();
-                jsonResponse(false, null, 'There is not enough remaining capacity to confirm this booking.', 409);
-            }
-        }
-
-        $update = $pdo->prepare(
-            'UPDATE bookings SET booking_status = :status WHERE reference = :reference'
-        );
-        $update->execute(['status' => $status, 'reference' => $reference]);
-        $pdo->commit();
-        jsonResponse(true, ['reference' => $reference, 'booking_status' => $status]);
-    } catch (Throwable $exception) {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-        throw $exception;
-    }
-}
-
-/* Records an administrative payment status without processing a payment. */
-function recordBookingPayment(PDO $pdo, array $input): void
-{
-    requireRole('admin');
-    $reference = requireString($input, 'reference', 32, 'Booking reference');
-    $pdo->beginTransaction();
-    try {
-        $statement = $pdo->prepare(
-            'SELECT booking_status, payment_status
-             FROM bookings WHERE reference = :reference FOR UPDATE'
-        );
-        $statement->execute(['reference' => $reference]);
-        $booking = $statement->fetch();
+        $find->execute(['reference_no' => $reference]);
+        $booking = $find->fetch();
         if (!$booking) {
             $pdo->rollBack();
             jsonResponse(false, null, 'Booking not found.', 404);
         }
-        if (!in_array($booking['booking_status'], ['Confirmed', 'Completed'], true)) {
+        if ($status === 'Completed' && $booking['departure_date'] > date('Y-m-d')) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Only confirmed or completed bookings can be marked paid.', 409);
+            jsonResponse(false, null, 'A future departure cannot be marked completed.', 409);
         }
-        if ($booking['payment_status'] !== 'Paid') {
-            $update = $pdo->prepare(
-                'UPDATE bookings
-                 SET payment_status = \'Paid\', payment_recorded_at = NOW()
-                 WHERE reference = :reference'
+        if (in_array($status, ['Pending', 'Confirmed'], true)) {
+            if ($booking['departure_status'] === 'Closed') {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'This departure is closed and cannot hold bookings.', 409);
+            }
+            $held = $pdo->prepare(
+                'SELECT COALESCE(SUM(num_guests), 0)
+                 FROM bookings_reservations
+                 WHERE departure_id = :departure_id
+                   AND booking_status IN (\'Pending\', \'Confirmed\')'
             );
-            $update->execute(['reference' => $reference]);
+            $held->execute(['departure_id' => (int) $booking['departure_id']]);
+            $projectedHeld = (int) $held->fetchColumn();
+            if (!in_array($booking['booking_status'], ['Pending', 'Confirmed'], true)) {
+                $projectedHeld += (int) $booking['num_guests'];
+            }
+            if ($projectedHeld > (int) $booking['total_slots']) {
+                $pdo->rollBack();
+                jsonResponse(false, null, 'There is not enough remaining capacity for this booking status.', 409);
+            }
+        }
+        $update = $pdo->prepare(
+            'UPDATE bookings_reservations
+             SET booking_status = :status, reviewed_by = :reviewed_by, reviewed_at = NOW()
+             WHERE booking_id = :booking_id'
+        );
+        $update->execute([
+            'status' => $status,
+            'reviewed_by' => (int) $admin['admin_id'],
+            'booking_id' => (int) $booking['booking_id'],
+        ]);
+        if ($booking['departure_status'] !== 'Closed' &&
+            (in_array($booking['booking_status'], ['Pending', 'Confirmed'], true) !==
+             in_array($status, ['Pending', 'Confirmed'], true))) {
+            $remaining = $pdo->prepare(
+                'SELECT COALESCE(SUM(num_guests), 0)
+                 FROM bookings_reservations
+                 WHERE departure_id = :departure_id
+                   AND booking_id <> :booking_id
+                   AND booking_status IN (\'Pending\', \'Confirmed\')'
+            );
+            $remaining->execute([
+                'departure_id' => (int) $booking['departure_id'],
+                'booking_id' => (int) $booking['booking_id'],
+            ]);
+            $heldGuests = (int) $remaining->fetchColumn();
+            if (in_array($status, ['Pending', 'Confirmed'], true)) {
+                $heldGuests += (int) $booking['num_guests'];
+            }
+            $departureStatus = $heldGuests >= (int) $booking['total_slots']
+                ? 'Full' : 'Open';
+            $departureUpdate = $pdo->prepare(
+                'UPDATE departures SET status = :status WHERE departure_id = :departure_id'
+            );
+            $departureUpdate->execute([
+                'status' => $departureStatus,
+                'departure_id' => (int) $booking['departure_id'],
+            ]);
         }
         $pdo->commit();
-        jsonResponse(true, ['reference' => $reference, 'payment_status' => 'Paid']);
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $exception;
     }
+    jsonResponse(true, ['reference_no' => $reference, 'booking_status' => $status]);
 }
 
-/* Deletes an admin-selected booking and releases its held departure capacity. */
-function deleteBooking(PDO $pdo): void
+/* Records an admin payment amount and derives the invoice's stored unpaid/partial/paid status. */
+function recordBookingPayment(PDO $pdo, array $input): void
 {
     requireRole('admin');
-    $reference = requireString($_GET, 'reference', 32, 'Booking reference');
-    $lookup = $pdo->prepare('SELECT departure_id FROM bookings WHERE reference = :reference');
-    $lookup->execute(['reference' => $reference]);
-    $departureId = $lookup->fetchColumn();
-    if ($departureId === false) {
-        jsonResponse(false, null, 'Booking not found.', 404);
+    $reference = requireString($input, 'reference_no', 20, 'Booking reference');
+    $amountRaw = $input['amount_paid'] ?? null;
+    if ((!is_string($amountRaw) && !is_int($amountRaw) && !is_float($amountRaw)) ||
+        !preg_match('/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/', (string) $amountRaw)) {
+        jsonResponse(false, null, 'Paid amount must be a non-negative amount with up to two decimals.', 422);
     }
+    $amount = number_format((float) $amountRaw, 2, '.', '');
 
     $pdo->beginTransaction();
     try {
-        $departure = $pdo->prepare('SELECT id FROM departures WHERE id = :id FOR UPDATE');
-        $departure->execute(['id' => (int) $departureId]);
-        $booking = $pdo->prepare('DELETE FROM bookings WHERE reference = :reference');
-        $booking->execute(['reference' => $reference]);
-        if ($booking->rowCount() !== 1) {
+        $find = $pdo->prepare(
+            'SELECT invoice_id, total_amount FROM invoices
+             WHERE reference_no = :reference_no FOR UPDATE'
+        );
+        $find->execute(['reference_no' => $reference]);
+        $invoice = $find->fetch();
+        if (!$invoice) {
             $pdo->rollBack();
-            jsonResponse(false, null, 'Booking not found.', 404);
+            jsonResponse(false, null, 'Invoice not found.', 404);
         }
+        $amountCents = priceToCents($amount);
+        $totalCents = priceToCents((string) $invoice['total_amount']);
+        if ($amountCents > $totalCents) {
+            $pdo->rollBack();
+            jsonResponse(false, null, 'Amount paid cannot exceed the invoice total.', 422);
+        }
+        $status = $amountCents >= $totalCents
+            ? 'Paid'
+            : ($amountCents > 0 ? 'Partially Paid' : 'Unpaid');
+        $update = $pdo->prepare(
+            'UPDATE invoices
+             SET amount_paid = :amount_paid, payment_status = :payment_status
+             WHERE invoice_id = :invoice_id'
+        );
+        $update->execute([
+            'amount_paid' => $amount,
+            'payment_status' => $status,
+            'invoice_id' => (int) $invoice['invoice_id'],
+        ]);
         $pdo->commit();
-        jsonResponse(true, ['deleted' => true]);
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
         throw $exception;
     }
+    jsonResponse(true, ['reference_no' => $reference, 'amount_paid' => (float) $amount, 'payment_status' => $status]);
 }
 
-/* Routes guest booking creation and all protected admin booking operations. */
+/* Routes the customer booking transaction and admin queue/status/payment actions with CSRF on writes. */
 function handleBookingsRequest(): void
 {
     $pdo = database();
@@ -492,30 +524,27 @@ function handleBookingsRequest(): void
     }
 
     requireCsrfToken();
-    if ($method === 'POST') {
-        $action = $_GET['action'] ?? 'create';
-        $input = readJsonInput();
-        if ($action === 'create') {
-            createBooking($pdo, $input, false);
-        }
-        if ($action === 'admin-create') {
-            requireRole('admin');
-            createBooking($pdo, $input, true);
-        }
-        if ($action === 'status') {
-            updateBookingStatus($pdo, $input);
-        }
-        if ($action === 'payment') {
-            recordBookingPayment($pdo, $input);
-        }
-        jsonResponse(false, null, 'Booking action is not supported.', 400);
+    $action = $_GET['action'] ?? '';
+    if ($method === 'POST' && $action === 'create') {
+        createBooking($pdo, readJsonInput());
+        return;
     }
-    if ($method === 'DELETE') {
-        deleteBooking($pdo);
+    if ($method === 'POST' && $action === 'status') {
+        requireRole('admin');
+        updateBookingStatus($pdo, readJsonInput());
+        return;
     }
-
-    header('Allow: GET, POST, DELETE');
-    jsonResponse(false, null, 'Method not allowed.', 405);
+    if ($method === 'POST' && $action === 'payment') {
+        requireRole('admin');
+        recordBookingPayment($pdo, readJsonInput());
+        return;
+    }
+    if ($method === 'POST' && $action === 'admin-create') {
+        requireRole('admin');
+        jsonResponse(false, null, 'Guest and staff-created bookings are not supported.', 422);
+    }
+    header('Allow: GET, POST');
+    jsonResponse(false, null, 'Method or action not supported.', 405);
 }
 
 try {
