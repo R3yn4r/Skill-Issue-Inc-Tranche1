@@ -1,6 +1,11 @@
 <?php
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 $appRoot = dirname(__DIR__);
 $baseUrl = rtrim(
     getenv('TT_TEST_BASE_URL') ?: 'http://localhost/Skill-Issue-Inc-Tranche1/teyvat-travels',

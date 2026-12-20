@@ -1,5 +1,8 @@
-Options -Indexes
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
 
+<IfModule mod_authz_core.c>
 <FilesMatch "^(?:config(?:\.local|\.example)?|db|helpers)\.php$">
   Require all denied
 </FilesMatch>
@@ -7,3 +10,8 @@ Options -Indexes
 <Files "api-errors.log">
   Require all denied
 </Files>
+
+<Files "login_helpers.php">
+  Require all denied
+</Files>
+</IfModule>

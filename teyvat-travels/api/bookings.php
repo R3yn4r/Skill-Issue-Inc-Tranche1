@@ -744,10 +744,22 @@ function recordBookingPayment(PDO $pdo, array $input): void
 /* Routes the customer booking transaction and admin queue/status/payment actions with CSRF on writes. */
 function handleBookingsRequest(): void
 {
-    $pdo = database();
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    $action = $_GET['action'] ?? '';
+
+    /* Authorize protected booking routes before opening a database connection. */
     if ($method === 'GET') {
-        if (($_GET['action'] ?? '') === 'details') {
+        requireRole('admin');
+    } elseif ($method === 'POST' && $action === 'create') {
+        requireLogin();
+    } elseif (($method === 'POST' && in_array($action, ['status', 'payment', 'admin-create'], true)) ||
+        (in_array($method, ['PUT', 'DELETE'], true) && $action === 'passenger')) {
+        requireRole('admin');
+    }
+
+    $pdo = database();
+    if ($method === 'GET') {
+        if ($action === 'details') {
             bookingDetails($pdo);
         } else {
             listBookings($pdo);
@@ -756,7 +768,6 @@ function handleBookingsRequest(): void
     }
 
     requireCsrfToken();
-    $action = $_GET['action'] ?? '';
     if ($method === 'PUT' && $action === 'passenger') {
         updateBookingPassenger($pdo, readJsonInput());
         return;

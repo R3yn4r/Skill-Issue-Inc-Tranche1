@@ -154,12 +154,19 @@ function validatePackageInput(array $input, ?array $existing = null): array
 /* Handles public package reads and role-protected ERD package mutations. */
 function handlePackagesRequest(): void
 {
-    $pdo = database();
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    $adminView = isset($_GET['admin']) && $_GET['admin'] === '1';
+
+    /* Authorize administrative package reads and all mutations before database work. */
+    if (($method === 'GET' && $adminView) ||
+        in_array($method, ['POST', 'PUT', 'DELETE'], true)) {
+        requireRole('admin');
+    }
+
+    $pdo = database();
     requireCsrfToken();
 
     if ($method === 'GET') {
-        $adminView = isset($_GET['admin']) && $_GET['admin'] === '1';
         if ($adminView) {
             requireRole('admin');
             $statement = $pdo->prepare('SELECT * FROM tour_packages ORDER BY package_id ASC');

@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+/* Prevent direct URL execution of this include-only authentication helper. */
+if (isset($_SERVER['SCRIPT_FILENAME']) &&
+    strcasecmp(realpath((string) $_SERVER['SCRIPT_FILENAME']) ?: '', realpath(__FILE__) ?: '') === 0) {
+    http_response_code(404);
+    exit;
+}
+
 /* Applies the shared five-attempt, fifteen-minute throttle to both customer and admin sign-in endpoints. */
 function loginIsThrottled(PDO $pdo, string $identifier, string $ipAddress): bool
 {

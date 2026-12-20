@@ -295,6 +295,8 @@ function deleteDeparture(PDO $pdo, int $departureId): void
 /* Routes the admin calendar's read and mutation operations through role and CSRF guards. */
 function handleDeparturesRequest(): void
 {
+    /* Departures and reservation data are admin-only; authorize before database work. */
+    requireRole('admin');
     $pdo = database();
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
     if ($method === 'GET') {

@@ -1,2 +1,7 @@
-Options -Indexes
-Require all denied
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
+
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>

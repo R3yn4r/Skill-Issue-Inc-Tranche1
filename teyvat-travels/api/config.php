@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+/* Prevent direct URL execution of this include-only configuration file. */
+if (isset($_SERVER['SCRIPT_FILENAME']) &&
+    strcasecmp(realpath((string) $_SERVER['SCRIPT_FILENAME']) ?: '', realpath(__FILE__) ?: '') === 0) {
+    http_response_code(404);
+    exit;
+}
+
 $projectRoot = dirname(__DIR__);
 $testMode = getenv('TT_ENV') === 'test' || ($_SERVER['TT_ENV'] ?? '') === 'test';
 $localConfigPath = $testMode

@@ -1,6 +1,13 @@
 <?php
 declare(strict_types=1);
 
+/* Prevent direct URL execution of this include-only file. */
+if (isset($_SERVER['SCRIPT_FILENAME']) &&
+    strcasecmp(realpath((string) $_SERVER['SCRIPT_FILENAME']) ?: '', realpath(__FILE__) ?: '') === 0) {
+    http_response_code(404);
+    exit;
+}
+
 ini_set('display_errors', '0');
 ini_set('log_errors', '1');
 ini_set(
@@ -64,9 +71,13 @@ function readJsonInput(): array
 function requireLogin(): array
 {
     startSafeSession();
-    if (empty($_SESSION['customer_id']) || !is_int($_SESSION['customer_id']) ||
-        ($_SESSION['customer_role'] ?? null) !== 'customer') {
-        jsonResponse(false, null, 'Sign in is required.', 401);
+    $hasAdminSession = !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']);
+    $hasCustomerSession = !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']);
+    if (!$hasAdminSession && !$hasCustomerSession) {
+        jsonResponse(false, null, 'Access denied.', 401);
+    }
+    if (!$hasCustomerSession || ($_SESSION['customer_role'] ?? null) !== 'customer') {
+        jsonResponse(false, null, 'Access denied.', 403);
     }
     return $_SESSION;
 }
@@ -75,15 +86,20 @@ function requireLogin(): array
 function requireRole(string $role): array
 {
     startSafeSession();
+    $hasAdminSession = !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']);
+    $hasCustomerSession = !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']);
+    if (!$hasAdminSession && !$hasCustomerSession) {
+        jsonResponse(false, null, 'Access denied.', 401);
+    }
     $valid = $role === 'admin'
-        ? !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']) &&
+        ? $hasAdminSession &&
             in_array($_SESSION['admin_role'] ?? null, ['Director', 'Admin'], true)
         : ($role === 'customer'
-            ? !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']) &&
+            ? $hasCustomerSession &&
                 ($_SESSION['customer_role'] ?? null) === 'customer'
             : false);
     if (!$valid) {
-        jsonResponse(false, null, 'You do not have permission to perform this action.', 403);
+        jsonResponse(false, null, 'Access denied.', 403);
     }
     return $_SESSION;
 }
@@ -116,28 +132,44 @@ function requireCsrfToken(): void
     }
 }
 
-/* Guards an administrator HTML/PHP page in Apache and redirects guests to the admin sign-in page. */
+/* Guards an administrator page and returns generic 401/403 responses without redirecting. */
 function requireAdminPage(): array
 {
     startSafeSession();
-    if (empty($_SESSION['admin_id']) || !is_int($_SESSION['admin_id']) ||
-        !in_array($_SESSION['admin_role'] ?? null, ['Director', 'Admin'], true)) {
-        header('Location: ../signin.html');
-        exit;
+    $hasAdminSession = !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']);
+    $hasCustomerSession = !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']);
+    if (!$hasAdminSession && !$hasCustomerSession) {
+        denyPageAccess(401);
+    }
+    if (!$hasAdminSession || !in_array($_SESSION['admin_role'] ?? null, ['Director', 'Admin'], true)) {
+        denyPageAccess(403);
     }
     return $_SESSION;
 }
 
-/* Guards a customer HTML/PHP page in Apache and redirects guests to customer sign-in. */
+/* Guards a customer page and returns generic 401/403 responses without redirecting. */
 function requireCustomerPage(): array
 {
     startSafeSession();
-    if (empty($_SESSION['customer_id']) || !is_int($_SESSION['customer_id']) ||
-        ($_SESSION['customer_role'] ?? null) !== 'customer') {
-        header('Location: ../customer-signin.html');
-        exit;
+    $hasAdminSession = !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']);
+    $hasCustomerSession = !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']);
+    if (!$hasAdminSession && !$hasCustomerSession) {
+        denyPageAccess(401);
+    }
+    if (!$hasCustomerSession || ($_SESSION['customer_role'] ?? null) !== 'customer') {
+        denyPageAccess(403);
     }
     return $_SESSION;
+}
+
+/* Returns a generic page denial without disclosing which role or session check failed. */
+function denyPageAccess(int $status): void
+{
+    http_response_code($status);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo 'Access denied.';
+    exit;
 }
 
 /* Records detailed server errors without returning exception or SQL contents to the browser. */

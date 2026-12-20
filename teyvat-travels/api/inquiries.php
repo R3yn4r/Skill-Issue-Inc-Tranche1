@@ -168,8 +168,15 @@ function updateInquiry(PDO $pdo, array $input): void
 /* Routes guest/customer inquiry submission and admin inbox operations with CSRF on every write. */
 function handleInquiriesRequest(): void
 {
-    $pdo = database();
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
+    $action = $_GET['action'] ?? '';
+
+    /* Authorize inbox reads and status updates before opening a database connection. */
+    if ($method === 'GET' || ($method === 'POST' && $action === 'update')) {
+        requireRole('admin');
+    }
+
+    $pdo = database();
     if ($method === 'GET') {
         listInquiries($pdo);
         return;
@@ -177,7 +184,7 @@ function handleInquiriesRequest(): void
     if ($method === 'POST') {
         requireCsrfToken();
         $input = readJsonInput();
-        if (($_GET['action'] ?? '') === 'update') {
+        if ($action === 'update') {
             updateInquiry($pdo, $input);
         } else {
             createInquiry($pdo, $input);

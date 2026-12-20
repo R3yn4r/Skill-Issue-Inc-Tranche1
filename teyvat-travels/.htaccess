@@ -1,6 +1,16 @@
-Options -Indexes
-RewriteEngine On
-RewriteRule ^(?:database|tests|_backup)(?:/|$) - [F,NC,L]
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # Deny direct access to non-public project data and documentation.
+  RewriteRule ^(?:database|tests|logs|_backup|vendor)(?:/|$) - [F,NC,L]
+  RewriteRule "(^|/)\.git(?:/|$)" - [F,NC,L]
+  RewriteRule "(^|/)\.env(?:\.[^/]+)?$" - [F,NC,L]
+  RewriteRule "(^|/)(?:composer\.(?:json|lock))$" - [F,NC,L]
+  RewriteRule "\.(?:md|txt|sql|log|bak|ini|zip)$" - [F,NC,L]
+</IfModule>
 
 # Prevent script injection and cross-frame/MIME-sniffing attacks
 <IfModule mod_headers.c>
@@ -9,6 +19,8 @@ RewriteRule ^(?:database|tests|_backup)(?:/|$) - [F,NC,L]
   Header always set X-Frame-Options "DENY"
 </IfModule>
 
-<FilesMatch "(^\.|\.sql$|(?:^|[._-])(?:bak|backup)(?:$|[._-]))">
-  Require all denied
-</FilesMatch>
+<IfModule mod_authz_core.c>
+  <FilesMatch "(?i)(^\.|\.md$|\.txt$|\.sql$|\.log$|\.bak$|\.ini$|\.zip$|^composer\.(?:json|lock)$)">
+    Require all denied
+  </FilesMatch>
+</IfModule>
