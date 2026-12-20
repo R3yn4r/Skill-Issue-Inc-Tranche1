@@ -35,6 +35,7 @@ FROM (
 CROSS JOIN (
   SELECT admin_id FROM users_admins ORDER BY admin_id LIMIT 1
 ) AS creator
+WHERE 1 = 1
 ON DUPLICATE KEY UPDATE
   created_by = VALUES(created_by),
   nation = VALUES(nation),
