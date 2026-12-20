@@ -230,6 +230,91 @@ html.bk-lock {
   margin-top: 1.75rem;
 }
 
+.bk-dialog .bk-passenger {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--bk-accent) 38%, var(--bk-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bk-panel) 72%, var(--bk-bg));
+}
+
+.bk-dialog .bk-passenger__summary {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: var(--bk-gold);
+  cursor: pointer;
+  list-style: none;
+}
+
+.bk-dialog .bk-passenger__summary::-webkit-details-marker {
+  display: none;
+}
+
+.bk-dialog .bk-passenger__summary::after {
+  flex: 0 0 auto;
+  color: var(--bk-accent);
+  content: "+";
+  font: 600 1.25rem/1 var(--home-font-body, 'Inter', sans-serif);
+}
+
+.bk-dialog .bk-passenger[open] > .bk-passenger__summary::after {
+  content: "−";
+}
+
+.bk-dialog .bk-passenger__summary:focus-visible {
+  outline: 2px solid var(--bk-accent);
+  outline-offset: -3px;
+}
+
+.bk-dialog .bk-passenger__name {
+  min-width: 0;
+  overflow: hidden;
+  color: #f5f7f6;
+  font-family: var(--home-font-display, 'Cinzel', Georgia, serif);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bk-dialog .bk-passenger__state {
+  margin-left: auto;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid var(--bk-line);
+  border-radius: 999px;
+  color: var(--bk-muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.bk-dialog .bk-passenger__state.is-complete {
+  border-color: color-mix(in srgb, var(--bk-accent) 50%, transparent);
+  color: var(--bk-accent);
+}
+
+.bk-dialog .bk-passenger__fields {
+  min-width: 0;
+  margin: 0;
+  padding: 1rem;
+  border: 0;
+  border-top: 1px solid var(--bk-line);
+}
+
+.bk-dialog .bk-passenger__legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 /* ---------------------------------------------------------
    5. Fields
    --------------------------------------------------------- */

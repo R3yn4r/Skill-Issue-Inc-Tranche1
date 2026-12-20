@@ -239,6 +239,7 @@
   const stepButtons = Array.from(overlay.querySelectorAll("[data-bk-step]"));
   const validatedFields = [els.date, els.ack];
   let passengerFields = [];
+  let passengerDisclosures = [];
   let availableDepartures = [];
   let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
@@ -320,12 +321,26 @@
     }
     els.passengers.textContent = "";
     passengerFields = [];
+    passengerDisclosures = [];
     for (let index = 0; index < state.travellers; index += 1) {
+      const disclosure = document.createElement("details");
+      disclosure.className = "bk-section bk-passenger";
+      disclosure.open = true;
+      const summary = document.createElement("summary");
+      summary.className = "bk-passenger__summary";
+      const summaryName = document.createElement("span");
+      summaryName.className = "bk-passenger__name";
+      const summaryState = document.createElement("span");
+      summaryState.className = "bk-passenger__state";
+      summary.appendChild(summaryName);
+      summary.appendChild(summaryState);
+      disclosure.appendChild(summary);
+
       const fieldset = document.createElement("fieldset");
-      fieldset.className = "bk-section";
+      fieldset.className = "bk-passenger__fields";
       const legend = document.createElement("legend");
-      legend.className = "bk-h3";
-      legend.textContent = "Passenger " + (index + 1);
+      legend.className = "bk-passenger__legend";
+      legend.textContent = "Passenger " + (index + 1) + " details";
       fieldset.appendChild(legend);
 
       const passenger = {};
@@ -361,15 +376,39 @@
         error.className = "bk-error";
         error.id = id + "-error";
         error.hidden = true;
-        input.addEventListener("input", handleFieldEdit);
+        input.addEventListener("input", function (event) {
+          handleFieldEdit(event);
+          updatePassengerSummary(passenger, index);
+        });
         fieldset.appendChild(label);
         fieldset.appendChild(input);
         fieldset.appendChild(error);
         passenger[key] = input;
       });
-      els.passengers.appendChild(fieldset);
+      disclosure.appendChild(fieldset);
+      els.passengers.appendChild(disclosure);
       passengerFields.push(passenger);
+      passengerDisclosures.push({
+        summaryName: summaryName,
+        summaryState: summaryState
+      });
+      updatePassengerSummary(passenger, index);
     }
+  }
+
+  /* Keeps each disclosure heading useful while the traveller details are being entered. */
+  function updatePassengerSummary(passenger, index) {
+    const disclosure = passengerDisclosures[index];
+    if (!disclosure) {
+      return;
+    }
+    const complete = ["full_name", "age", "contact_number"].every(function (key) {
+      return !getPassengerError(passenger[key]);
+    });
+    const name = passenger.full_name.value.trim();
+    disclosure.summaryName.textContent = name || "Passenger " + (index + 1);
+    disclosure.summaryState.textContent = complete ? "Complete" : "Details needed";
+    disclosure.summaryState.classList.toggle("is-complete", complete);
   }
 
   /* Validates one dynamically generated passenger field before the booking review step. */
@@ -521,6 +560,10 @@
     });
 
     if (firstInvalid) {
+      const passengerDisclosure = firstInvalid.closest(".bk-passenger");
+      if (passengerDisclosure) {
+        passengerDisclosure.open = true;
+      }
       (firstInvalid === els.date ? els.dateTrigger : firstInvalid).focus();
       return;
     }
