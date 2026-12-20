@@ -49,28 +49,71 @@ requireCustomerPage();
     <main class="cust-main">
       <div class="cust-topbar">
         <p class="cust-breadcrumb"><span>Traveller account</span><span aria-hidden="true">/</span><span>Overview</span></p>
-        <span class="cust-topbar__account" data-cust-topbar-name>Traveller</span>
+        <div class="cust-topbar__meta">
+          <time class="cust-topbar__date" data-cust-date></time>
+          <span class="cust-topbar__account" data-cust-topbar-name>Traveller</span>
+        </div>
       </div>
       <header class="cust-page-heading">
+        <p class="cust-greeting" id="cust-greeting"></p>
         <h1>Welcome, <span id="cust-welcome-name"></span></h1>
         <p>Review your upcoming trips, reservations, and messages in one place.</p>
       </header>
-      <section class="cust-stats-grid" id="cust-overview-stats" aria-label="Booking summary"></section>
+      <section class="cust-stats-grid" id="cust-overview-stats" aria-label="Booking summary" aria-busy="true">
+        <article class="cust-card cust-stat-card cust-skeleton" aria-hidden="true"></article>
+        <article class="cust-card cust-stat-card cust-skeleton" aria-hidden="true"></article>
+        <article class="cust-card cust-stat-card cust-skeleton" aria-hidden="true"></article>
+      </section>
       <div class="cust-overview-layout">
         <div class="cust-overview-main">
-          <section class="cust-card cust-next-trip" id="cust-next-trip"></section>
+          <section class="cust-card cust-next-trip" id="cust-next-trip" aria-busy="true">
+            <div class="cust-skeleton cust-skeleton--trip" aria-hidden="true"></div>
+          </section>
           <section class="cust-card cust-following-trip" id="cust-following-trip" hidden></section>
         </div>
         <aside class="cust-card cust-overview-inquiries">
           <div class="cust-section-heading">
             <div><h2>Inquiry updates</h2><p>Latest questions and reply status.</p></div>
           </div>
-          <div class="cust-overview-inquiries__list" id="cust-overview-inquiries"></div>
+          <div class="cust-overview-inquiries__list" id="cust-overview-inquiries" aria-busy="true">
+            <div class="cust-skeleton cust-skeleton--inquiry" aria-hidden="true"></div>
+            <div class="cust-skeleton cust-skeleton--inquiry" aria-hidden="true"></div>
+          </div>
           <a class="cust-btn cust-btn--quiet" href="inquiries.php">See my inquiries</a>
         </aside>
       </div>
+      <section class="cust-quick-actions" aria-labelledby="cust-quick-actions-title">
+        <div class="cust-section-heading">
+          <div><h2 id="cust-quick-actions-title">Quick actions</h2><p>Everything you need for your next journey.</p></div>
+        </div>
+        <div class="cust-quick-actions__grid">
+          <a class="cust-card cust-action-card" href="../../index.html#packages">
+            <span class="cust-action-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8.5"/></svg></span>
+            <span><strong>Book a new trip</strong><small>Explore destinations and packages</small></span><span class="cust-action-card__arrow" aria-hidden="true">→</span>
+          </a>
+          <a class="cust-card cust-action-card" href="bookings.php">
+            <span class="cust-action-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 5h6"/></svg></span>
+            <span><strong>View my invoices</strong><small>See bookings and payment details</small></span><span class="cust-action-card__arrow" aria-hidden="true">→</span>
+          </a>
+          <a class="cust-card cust-action-card" href="inquiries.php">
+            <span class="cust-action-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h16v13H9l-5 3V5Z"/><path d="M8 10h8m-8 4h5"/></svg></span>
+            <span><strong>Contact support</strong><small>Get help from our travel team</small></span><span class="cust-action-card__arrow" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </section>
+      <section class="cust-explore" id="cust-explore-packages" aria-labelledby="cust-explore-title" aria-busy="true">
+        <div class="cust-section-heading">
+          <div><h2 id="cust-explore-title">Explore more</h2><p>A few journeys to inspire your next trip.</p></div>
+          <a class="cust-btn cust-btn--quiet" href="../../index.html#packages">View all packages</a>
+        </div>
+        <div class="cust-explore__grid" id="cust-explore-list">
+          <article class="cust-card cust-package-card cust-package-card--skeleton cust-skeleton" aria-hidden="true"></article>
+          <article class="cust-card cust-package-card cust-package-card--skeleton cust-skeleton" aria-hidden="true"></article>
+          <article class="cust-card cust-package-card cust-package-card--skeleton cust-skeleton" aria-hidden="true"></article>
+        </div>
+      </section>
     </main>
   </div>
-  <script src="../../js/customer-account.js?v=passenger-deadline-1" defer></script>
+  <script src="../../js/customer-account.js?v=<?= filemtime(__DIR__ . '/../../js/customer-account.js') ?>" defer></script>
 </body>
 </html>

@@ -17,6 +17,7 @@
     }
     meUser = data.user;
     setCustomerIdentity();
+    setAccountDate();
     return true;
   }
 
@@ -75,6 +76,19 @@
     if (welcome) welcome.textContent = fullName.split(/\s+/)[0];
   }
 
+  function setAccountDate() {
+    const now = new Date();
+    const date = now.toLocaleDateString("en-PH", {
+      weekday: "long", day: "numeric", month: "long", year: "numeric"
+    });
+    document.querySelectorAll("[data-cust-date]").forEach(function (element) {
+      element.textContent = date;
+      element.dateTime = now.toISOString().slice(0, 10);
+    });
+    const greeting = document.getElementById("cust-greeting");
+    if (greeting) greeting.textContent = now.getHours() < 12 ? "Good morning" : "Good evening";
+  }
+
   function formatMoney(value) {
     const amount = Number(value);
     return Number.isFinite(amount) ? "₱" + amount.toLocaleString("en-PH", { maximumFractionDigits: 0 }) : "N/A";
@@ -99,10 +113,175 @@
     return Math.max(0, Math.ceil((departure - today) / 86400000));
   }
 
+  function animateStatValue(element, target) {
+    const finalValue = Number(target);
+    if (!Number.isFinite(finalValue)) {
+      element.textContent = "0";
+      return;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      element.textContent = String(finalValue);
+      return;
+    }
+    const started = performance.now();
+    function tick(now) {
+      const progress = Math.min(1, (now - started) / 700);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      element.textContent = String(Math.round(finalValue * eased));
+      if (progress < 1) window.requestAnimationFrame(tick);
+    }
+    window.requestAnimationFrame(tick);
+  }
+
+  function renderOverviewStats(counts) {
+    const container = document.getElementById("cust-overview-stats");
+    const stats = [
+      {
+        label: "Total bookings",
+        value: counts.total,
+        note: "Reservations on your account",
+        accent: "total",
+        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 5h6"/></svg>'
+      },
+      {
+        label: "Upcoming trips",
+        value: counts.upcoming,
+        note: "Confirmed and pending departures",
+        accent: "upcoming",
+        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.7 8.3-2.4 5-5 2.4 2.4-5 5-2.4Z"/></svg>'
+      },
+      {
+        label: "Cancelled bookings",
+        value: counts.cancelled,
+        note: "Past cancellations",
+        accent: "cancelled",
+        icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg>'
+      }
+    ];
+    container.innerHTML = stats.map(function (stat, index) {
+      return '<article class="cust-card cust-stat-card cust-stat-card--' + stat.accent +
+        '" style="--cust-stagger: ' + (index * 70) + 'ms"><span class="cust-stat-card__icon" aria-hidden="true">' +
+        stat.icon + '</span><span class="cust-stat-card__label">' + stat.label +
+        '</span><strong class="cust-stat-card__value" data-cust-count="' + Number(stat.value) +
+        '">0</strong><span class="cust-stat-card__note">' + stat.note + '</span></article>';
+    }).join("");
+    container.setAttribute("aria-busy", "false");
+    container.querySelectorAll("[data-cust-count]").forEach(function (value) {
+      animateStatValue(value, value.dataset.custCount);
+    });
+  }
+
+  function safeAssetUrl(path) {
+    const value = String(path || "");
+    if (!/^assets\/[A-Za-z0-9_./ -]+$/.test(value) || value.indexOf("..") !== -1) return "";
+    return new URL(value, root).href;
+  }
+
+  function renderNextTrip(trip, booking, pkg) {
+    const section = document.getElementById("cust-next-trip");
+    section.setAttribute("aria-busy", "false");
+    if (!trip) {
+      section.classList.add("cust-next-trip--empty");
+      section.innerHTML = '<div class="cust-trip-empty__compass" aria-hidden="true"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="31"/><path d="m51 29-8 17-17 8 8-17 17-8Z"/><circle cx="40" cy="40" r="3"/></svg></div>' +
+        '<p class="cust-eyebrow">Next upcoming trip</p><h2>No trips planned yet</h2>' +
+        '<p class="cust-card__copy">Your next journey starts with a destination you love.</p>' +
+        '<a class="cust-btn cust-btn--primary" href="../../index.html#packages">Browse packages</a>';
+      return;
+    }
+
+    const days = daysUntil(trip.travel_date);
+    const nationPackage = pkg || {};
+    const accent = /^#[0-9a-f]{6}$/i.test(String(nationPackage.accent || "")) ?
+      nationPackage.accent : "#82d7bd";
+    const image = safeAssetUrl(nationPackage.image || (booking && booking.image));
+    const reference = booking ? booking.reference_no : trip.reference;
+    const bookingStatus = booking ? booking.booking_status : trip.booking_status;
+    const paymentStatus = booking ? booking.payment_status : "";
+    const daysLabel = days === null ? "Departure date unavailable" :
+      days === 0 ? "Today" : days + (days === 1 ? " day to go" : " days to go");
+    const statusMarkup = (bookingStatus ? '<span class="cust-status cust-status--' +
+      statusClass(bookingStatus) + '">' + escHtml(bookingStatus) + '</span>' : "") +
+      (paymentStatus ? '<span class="cust-status cust-status--' + statusClass(paymentStatus) +
+        '">' + escHtml(paymentStatus) + '</span>' : "");
+    const ringCircumference = 2 * Math.PI * 36;
+    const ringOffset = days === null ? ringCircumference :
+      ringCircumference * Math.min(days, 90) / 90;
+
+    section.classList.remove("cust-next-trip--empty");
+    section.style.setProperty("--cust-trip-accent", accent);
+    section.innerHTML = (image ? '<img class="cust-next-trip__image" src="' + escHtml(image) +
+      '" alt="" aria-hidden="true">' : "") +
+      '<div class="cust-next-trip__content"><div class="cust-next-trip__heading">' +
+      '<div><p class="cust-eyebrow">Next upcoming trip</p><h2>' + escHtml(trip.package_name) +
+      '</h2><p class="cust-next-trip__nation">' + escHtml(trip.nation) + ' <span aria-hidden="true">·</span> ' +
+      escHtml(formatDate(trip.travel_date)) + '</p></div>' +
+      '<span class="cust-next-trip__chip' + (days !== null && days <= 7 ? " cust-next-trip__chip--soon" : "") +
+      '">' + (days === 0 ? "Today" : days !== null && days <= 7 ? "Coming up soon" : "Your next journey") +
+      '</span></div><div class="cust-next-trip__details"><div class="cust-countdown-ring" role="img" aria-label="' +
+      escHtml(days === null ? "Departure date unavailable" :
+        days + (days === 1 ? " day until departure" : " days until departure")) +
+      '"><svg viewBox="0 0 84 84" aria-hidden="true"><circle class="cust-countdown-ring__track" cx="42" cy="42" r="36"/>' +
+      '<circle class="cust-countdown-ring__progress" data-cust-ring cx="42" cy="42" r="36" style="stroke-dasharray: ' +
+      ringCircumference.toFixed(2) + '; stroke-dashoffset: ' + ringCircumference.toFixed(2) + ';"></circle></svg>' +
+      '<span class="cust-countdown-ring__value">' + (days === null ? "—" : days) +
+      '</span><span class="cust-countdown-ring__label">' + (days === 0 ? "departing today" : "days to go") +
+      '</span></div><div class="cust-next-trip__info"><p class="cust-next-trip__date">' +
+      escHtml(daysLabel) + '</p>' +
+      '<div class="cust-next-trip__status">' + statusMarkup + '</div>' +
+      '<div class="cust-booking-reference"><span>Booking</span><strong>' + escHtml(reference) +
+      '</strong><button class="cust-copy-reference" type="button" data-cust-copy-reference="' +
+      escHtml(reference) + '" aria-label="Copy booking reference"><svg viewBox="0 0 24 24" aria-hidden="true">' +
+      '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>' +
+      '</button><span class="cust-copy-tooltip" role="status" aria-live="polite"></span></div>' +
+      '<a class="cust-btn cust-btn--trip" href="bookings.php">View my bookings</a></div></div></div>';
+
+    const imageElement = section.querySelector(".cust-next-trip__image");
+    if (imageElement) imageElement.addEventListener("error", function () { imageElement.hidden = true; });
+    const ring = section.querySelector("[data-cust-ring]");
+    if (ring) {
+      const offset = ringOffset.toFixed(2);
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        ring.style.strokeDashoffset = offset;
+      } else {
+        window.requestAnimationFrame(function () { ring.style.strokeDashoffset = offset; });
+      }
+    }
+    const copyButton = section.querySelector("[data-cust-copy-reference]");
+    copyButton.addEventListener("click", async function () {
+      const tooltip = section.querySelector(".cust-copy-tooltip");
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+          throw new Error("Clipboard unavailable");
+        }
+        await navigator.clipboard.writeText(copyButton.dataset.custCopyReference);
+        tooltip.textContent = "Copied";
+        copyButton.setAttribute("aria-label", "Booking reference copied");
+      } catch (error) {
+        tooltip.textContent = "Copy unavailable";
+      }
+      window.setTimeout(function () { tooltip.textContent = ""; }, 1800);
+    });
+  }
+
+  function relativeInquiryTime(value) {
+    const submitted = new Date(String(value || "").replace(" ", "T"));
+    if (Number.isNaN(submitted.getTime())) return "Date unavailable";
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    submitted.setHours(0, 0, 0, 0);
+    const days = Math.floor((today - submitted) / 86400000);
+    if (days <= 0) return "Today";
+    return days + (days === 1 ? " day ago" : " days ago");
+  }
+
   function renderOverviewInquiries(rows, packages) {
     const list = document.getElementById("cust-overview-inquiries");
+    list.setAttribute("aria-busy", "false");
     if (!rows.length) {
-      list.innerHTML = '<p class="cust-muted">No inquiries yet. Send a message if you need help with a trip.</p>';
+      list.innerHTML = '<div class="cust-inquiry-empty"><span class="cust-inquiry-empty__icon" aria-hidden="true">' +
+        '<svg viewBox="0 0 32 32"><path d="M5 6h22v16H13l-8 5V6Z"/><path d="M11 12h10m-10 5h7"/></svg>' +
+        '</span><p>No inquiries yet. Send us a message if you need help.</p>' +
+        '<a class="cust-btn cust-btn--primary" href="inquiries.php">Send an inquiry</a></div>';
       return;
     }
     list.innerHTML = rows.slice(0, 3).map(function (row) {
@@ -112,10 +291,11 @@
       const title = pkg ? pkg.package_name : (row.package_id ? "Trip inquiry" : "General inquiry");
       const preview = String(row.message || "").replace(/\s+/g, " ").trim();
       const excerpt = preview.length > 110 ? preview.slice(0, 107) + "..." : preview;
+      const status = String(row.inquiry_status || "");
       return '<article class="cust-inquiry-update"><div class="cust-inquiry-update__meta"><strong>' +
-        escHtml(title) + '</strong><span class="cust-status cust-status--' + statusClass(row.inquiry_status) + '">' +
-        escHtml(row.inquiry_status) + '</span></div><p>' + escHtml(excerpt) + '</p><p>' +
-        escHtml(formatDate(String(row.submitted_at).slice(0, 10))) + '</p></article>';
+        escHtml(title) + '</strong><span class="cust-status cust-status--' + statusClass(status) + '">' +
+        escHtml(status) + '</span></div><p>' + escHtml(excerpt) + '</p><p class="cust-inquiry-update__time">' +
+        escHtml(relativeInquiryTime(row.submitted_at)) + '</p></article>';
     }).join("");
   }
 
@@ -132,41 +312,52 @@
       escHtml(booking.reference_no) + '</span>';
   }
 
+  function renderExplorePackages(packages, upcomingBookings) {
+    const section = document.getElementById("cust-explore-packages");
+    const list = document.getElementById("cust-explore-list");
+    const bookedIds = upcomingBookings.map(function (booking) { return Number(booking.package_id); });
+    const available = packages.filter(function (pkg) { return bookedIds.indexOf(Number(pkg.package_id)) === -1; });
+    const choices = available.length >= 3 ? available.slice(0, 3) : packages.slice(0, 3);
+    if (!choices.length) {
+      list.innerHTML = '<p class="cust-muted">No active packages are available right now.</p>';
+      section.setAttribute("aria-busy", "false");
+      return;
+    }
+    list.innerHTML = choices.map(function (pkg, index) {
+      const accent = /^#[0-9a-f]{6}$/i.test(String(pkg.accent || "")) ? pkg.accent : "#82d7bd";
+      const image = safeAssetUrl(pkg.image);
+      const nationLink = /^html\/nation-html\/[a-z]+\.html$/i.test(String(pkg.nation_link || "")) ?
+        "../../" + pkg.nation_link : "../../index.html#packages";
+      return '<article class="cust-card cust-package-card" style="--cust-package-accent: ' +
+        escHtml(accent) + '; --cust-stagger: ' + (index * 70) + 'ms"><div class="cust-package-card__visual">' +
+        (image ? '<img src="' + escHtml(image) + '" alt="" aria-hidden="true" loading="lazy">' : "") +
+        '<div class="cust-package-card__title"><span>' + escHtml(pkg.nation) + '</span><h3>' +
+        escHtml(pkg.package_name) + '</h3></div></div><div class="cust-package-card__footer"><strong>' +
+        escHtml(formatMoney(pkg.base_price)) + '<small> per person</small></strong><a href="' +
+        escHtml(nationLink) + '">View <span aria-hidden="true">→</span></a></div></article>';
+    }).join("");
+    list.querySelectorAll(".cust-package-card__visual img").forEach(function (image) {
+      image.addEventListener("error", function () { image.hidden = true; });
+    });
+    section.setAttribute("aria-busy", "false");
+  }
+
   /* Loads account overview counts, upcoming trips, and inquiry updates. */
   async function initializeOverview() {
     const data = await request(new URL("api/customer.php?action=overview", root).href, {
       headers: { Accept: "application/json" }
     });
-    const counts = data.counts;
-    document.getElementById("cust-overview-stats").innerHTML =
-      '<article class="cust-card cust-stat-card"><span class="cust-stat-card__label">Total bookings</span><strong class="cust-stat-card__value">' +
-      Number(counts.total) + '</strong><span class="cust-stat-card__note">Reservations on your account</span></article>' +
-      '<article class="cust-card cust-stat-card"><span class="cust-stat-card__label">Upcoming trips</span><strong class="cust-stat-card__value">' +
-      Number(counts.upcoming) + '</strong><span class="cust-stat-card__note">Confirmed and pending departures</span></article>' +
-      '<article class="cust-card cust-stat-card"><span class="cust-stat-card__label">Cancelled bookings</span><strong class="cust-stat-card__value">' +
-      Number(counts.cancelled) + '</strong><span class="cust-stat-card__note">Past cancellations</span></article>';
-
-    const next = document.getElementById("cust-next-trip");
-    if (!data.next_trip) {
-      next.innerHTML = '<p class="cust-eyebrow">Next upcoming trip</p><h2>No upcoming trips yet</h2>' +
-        '<p class="cust-card__copy">Your next journey starts with a destination you love.</p>' +
-        '<a class="cust-btn cust-btn--primary" href="../../index.html">Explore destinations</a>';
-    } else {
-      const trip = data.next_trip;
-      const days = daysUntil(trip.travel_date);
-      next.innerHTML = '<p class="cust-eyebrow">Next upcoming trip</p><h2>' + escHtml(trip.package_name) +
-        '</h2><div class="cust-next-trip__meta"><span>' + escHtml(trip.nation) + '</span><span>' +
-        escHtml(formatDate(trip.travel_date)) + '</span><span>Booking ' + escHtml(trip.reference) +
-        '</span></div><span class="cust-next-trip__countdown">' +
-        (days === null ? "Departure date unavailable" : days === 0 ? "Departure day" : days + " days to go") +
-        '</span><br><a class="cust-btn cust-btn--quiet" href="bookings.php">View my bookings</a>';
-    }
-
+    renderOverviewStats(data.counts);
+    let upcomingBookings = [];
+    let tripBooking = null;
     try {
-      const upcoming = await request(new URL("api/customer.php?action=bookings&filter=upcoming", root).href, {
+      upcomingBookings = await request(new URL("api/customer.php?action=bookings&filter=upcoming", root).href, {
         headers: { Accept: "application/json" }
       });
-      const remainingTrips = upcoming.filter(function (booking) {
+      tripBooking = upcomingBookings.find(function (booking) {
+        return String(booking.reference_no) === String(data.next_trip && data.next_trip.reference);
+      });
+      const remainingTrips = upcomingBookings.filter(function (booking) {
         return String(booking.reference_no) !== String(data.next_trip && data.next_trip.reference);
       }).sort(function (left, right) {
         return String(left.departure_date).localeCompare(String(right.departure_date));
@@ -178,15 +369,35 @@
       following.innerHTML = '<p class="cust-error" role="alert">' + escHtml(error.message) + '</p>';
     }
 
-    try {
-      const results = await Promise.all([
-        request(new URL("api/customer.php?action=inquiries", root).href, { headers: { Accept: "application/json" } }),
-        request(new URL("api/packages.php", root).href, { headers: { Accept: "application/json" } })
-      ]);
-      renderOverviewInquiries(results[0], results[1]);
-    } catch (error) {
-      document.getElementById("cust-overview-inquiries").innerHTML =
-        '<p class="cust-error" role="alert">' + escHtml(error.message) + '</p>';
+    const results = await Promise.all([
+      request(new URL("api/customer.php?action=inquiries", root).href, { headers: { Accept: "application/json" } })
+        .then(function (rows) { return { ok: true, rows: rows }; })
+        .catch(function (error) { return { ok: false, error: error }; }),
+      request(new URL("api/packages.php", root).href, { headers: { Accept: "application/json" } })
+        .then(function (packages) { return { ok: true, packages: packages }; })
+        .catch(function () { return { ok: false }; }),
+      request(new URL("api/nations.php", root).href, { headers: { Accept: "application/json" } })
+        .then(function (nations) { return { ok: true, nations: nations }; })
+        .catch(function () { return { ok: false }; })
+    ]);
+    const packages = results[1].ok ? results[1].packages : [];
+    const nextPackage = tripBooking && packages.find(function (pkg) {
+      return Number(pkg.package_id) === Number(tripBooking.package_id);
+    });
+    const nations = results[2].ok ? results[2].nations : {};
+    renderNextTrip(data.next_trip, tripBooking || null, nextPackage || nations[data.next_trip && data.next_trip.nation] || null);
+    if (results[0].ok) {
+      renderOverviewInquiries(results[0].rows, packages);
+    } else {
+      const list = document.getElementById("cust-overview-inquiries");
+      list.setAttribute("aria-busy", "false");
+      list.innerHTML = '<p class="cust-error" role="alert">' + escHtml(results[0].error.message) + '</p>';
+    }
+    const explore = document.getElementById("cust-explore-packages");
+    if (results[1].ok) {
+      renderExplorePackages(packages, upcomingBookings);
+    } else {
+      explore.hidden = true;
     }
   }
 

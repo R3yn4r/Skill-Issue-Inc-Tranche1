@@ -49,7 +49,10 @@ requireCustomerPage();
     <main class="cust-main">
       <div class="cust-topbar">
         <p class="cust-breadcrumb"><span>Traveller account</span><span aria-hidden="true">/</span><span>My profile</span></p>
-        <span class="cust-topbar__account" data-cust-topbar-name>Traveller</span>
+        <div class="cust-topbar__meta">
+          <time class="cust-topbar__date" data-cust-date></time>
+          <span class="cust-topbar__account" data-cust-topbar-name>Traveller</span>
+        </div>
       </div>
       <header class="cust-page-heading">
         <h1>My profile</h1>
@@ -94,6 +97,6 @@ requireCustomerPage();
       </section>
     </main>
   </div>
-  <script src="../../js/customer-account.js?v=passenger-deadline-1" defer></script>
+  <script src="../../js/customer-account.js?v=<?= filemtime(__DIR__ . '/../../js/customer-account.js') ?>" defer></script>
 </body>
 </html>
