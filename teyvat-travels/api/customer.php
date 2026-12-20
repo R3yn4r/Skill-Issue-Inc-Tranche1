@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/nations.php';
 
 /* Reads an optional JSON object for customer API operations with no request body. */
 function readOptionalCustomerJsonInput(): array
@@ -126,7 +127,8 @@ function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
     $statement = $pdo->prepare(
         'SELECT b.booking_id, b.num_guests, b.booking_status, b.created_at,
                 d.departure_id, d.departure_date, p.package_id, p.package_code,
-                p.package_name, p.nation,
+                p.package_name, p.nation, p.description, p.featured_stops,
+                p.duration_days, p.duration_nights, p.base_price,
                 i.invoice_id, i.invoice_no, i.reference_no, i.issue_date, i.due_date,
                 i.total_amount, i.amount_paid,
                 CASE
@@ -144,6 +146,7 @@ function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
     );
     $statement->execute(['customer_id' => $customerId]);
     $bookings = $statement->fetchAll();
+    $nations = nationPresentationMap();
 
     $itemsQuery = $pdo->prepare(
         'SELECT description, quantity, unit_price, line_total
@@ -154,6 +157,9 @@ function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
          FROM passengers WHERE booking_id = :booking_id ORDER BY passenger_id ASC'
     );
     foreach ($bookings as &$booking) {
+        $presentation = $nations[$booking['nation']] ?? null;
+        $booking['image'] = $presentation['image'] ?? '';
+        $booking['image_alt'] = $presentation['image_alt'] ?? '';
         $itemsQuery->execute(['invoice_id' => (int) $booking['invoice_id']]);
         $booking['items'] = $itemsQuery->fetchAll();
         $passengersQuery->execute(['booking_id' => (int) $booking['booking_id']]);
