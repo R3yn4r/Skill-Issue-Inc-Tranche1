@@ -21,7 +21,7 @@ if (!is_array($parsedBase) ||
 
 $testConfigPath = $appRoot . DIRECTORY_SEPARATOR . 'tests' . DIRECTORY_SEPARATOR . 'config.test.local.php';
 if (!is_file($testConfigPath)) {
-    fwrite(STDERR, "Missing tests/config.test.local.php. Create it using the test database settings in SETUP.md.\n");
+    fwrite(STDERR, "Missing tests/config.test.local.php. Create it using the test database settings in README.md.\n");
     exit(2);
 }
 
@@ -52,13 +52,10 @@ $pdo = new PDO(
     ]
 );
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-$existingTables = $pdo->query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'")->fetchAll(PDO::FETCH_COLUMN);
-foreach ($existingTables as $tableName) {
-    if (!is_string($tableName) || preg_match('/^[A-Za-z0-9_]+$/', $tableName) !== 1) {
-        throw new RuntimeException('An unexpected table name was found in the test database.');
-    }
-    $pdo->exec('DROP TABLE IF EXISTS `' . $tableName . '`');
-}
+$pdo->exec(
+    'DROP TABLE IF EXISTS invoice_items, invoices, passengers, clients_inquiries,
+     bookings_reservations, departures, tour_packages, customers, users_admins, login_attempts'
+);
 $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
 $schema = file_get_contents($appRoot . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'schema.sql');
@@ -262,6 +259,12 @@ function requestHttp(?array $actor, string $method, string $path, ?array $body =
 function responseData(array $response)
 {
     return $response['json']['data'] ?? null;
+}
+
+function assertJsonApiResponse(array $response, string $context): void
+{
+    assertTest($response['status'] < 500, $context . ' returned HTTP ' . $response['status'] . '.');
+    assertTest(is_array($response['json']), $context . ' did not return valid JSON.');
 }
 
 function csrfToken(array $response): string
@@ -881,9 +884,11 @@ try {
             'SELECT invoice_id, total_amount FROM invoices WHERE booking_id = :booking_id',
             ['booking_id' => $bookingId]
         );
-        $passengerIds = $GLOBALS['testDb']->query(
-            'SELECT passenger_id FROM passengers WHERE booking_id = ' . $bookingId . ' ORDER BY passenger_id'
-        )->fetchAll(PDO::FETCH_COLUMN);
+        $passengerQuery = $GLOBALS['testDb']->prepare(
+            'SELECT passenger_id FROM passengers WHERE booking_id = :booking_id ORDER BY passenger_id'
+        );
+        $passengerQuery->execute(['booking_id' => $bookingId]);
+        $passengerIds = $passengerQuery->fetchAll(PDO::FETCH_COLUMN);
         assertTest(count($passengerIds) === 2, 'The initial passenger count was incorrect.');
 
         $details = requestHttp($admin, 'GET', 'api/bookings.php?action=details&booking_id=' . $bookingId);
@@ -946,6 +951,212 @@ try {
         assertTest((int) dbValue('SELECT COUNT(*) FROM passengers WHERE booking_id = :booking_id', ['booking_id' => $paidId]) === 2,
             'Rejected paid passenger removal changed the passenger list.');
         return 'Director detail shows invoice and passengers; edits persist, and unpaid deletes adjust booking, fare, total and capacity while paid/last-passenger deletes are blocked.';
+    });
+
+    recordCase($cases, 27, 'Catalog and booking filter combinations', static function () use ($admin, $customer): string {
+        $check = static function (string $endpoint, array $query, string $context, array $actor) use (&$responses): void {
+            $path = $endpoint;
+            if ($query) {
+                $path .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            }
+            $response = requestHttp($actor, 'GET', $path);
+            assertJsonApiResponse($response, $context);
+            $responses++;
+        };
+        $responses = 0;
+        $check('api/packages.php', [], 'Public catalog', anonymousActor());
+        $check('api/packages.php', ['admin' => '1'], 'Admin catalog', $admin);
+
+        $bookingFilters = [
+            'status' => 'Pending',
+            'payment_status' => 'Unpaid',
+            'package_id' => packageId(),
+            'date_from' => date('Y-m-d'),
+            'date_to' => futureDate(90),
+            'search' => ' %_\\\"旅客',
+        ];
+        $filterKeys = array_keys($bookingFilters);
+        for ($mask = 0; $mask < (1 << count($filterKeys)); $mask++) {
+            $query = [];
+            foreach ($filterKeys as $index => $key) {
+                if (($mask & (1 << $index)) !== 0) {
+                    $query[$key] = $bookingFilters[$key];
+                }
+            }
+            $check('api/bookings.php', $query, 'Admin bookings filter subset ' . $mask, $admin);
+        }
+
+        $bookingStatuses = ['all', 'Pending', 'Confirmed', 'Cancelled', 'Completed', 'Rejected'];
+        $paymentStatuses = ['all', 'Unpaid', 'Partially Paid', 'Paid', 'Overdue'];
+        foreach ($bookingStatuses as $status) {
+            $check('api/bookings.php', ['status' => $status], 'Booking status ' . $status, $admin);
+        }
+        foreach ($paymentStatuses as $status) {
+            $check('api/bookings.php', ['payment_status' => $status], 'Payment status ' . $status, $admin);
+        }
+        foreach ($bookingStatuses as $status) {
+            foreach ($paymentStatuses as $paymentStatus) {
+                $check('api/bookings.php', [
+                    'status' => $status,
+                    'payment_status' => $paymentStatus,
+                ], 'Booking/payment status combination ' . $status . '/' . $paymentStatus, $admin);
+            }
+        }
+
+        foreach (['', '  ', 'ordinary search', ' %_\\\\\"<>旅客'] as $search) {
+            $check('api/bookings.php', ['search' => $search], 'Booking search input', $admin);
+        }
+        $longSearch = requestHttp($admin, 'GET', 'api/bookings.php?' .
+            http_build_query(['search' => str_repeat('x', 101)], '', '&', PHP_QUERY_RFC3986));
+        assertJsonApiResponse($longSearch, 'Long booking search');
+        assertTest($longSearch['status'] === 422, 'Long booking search did not return 422.');
+        $responses++;
+
+        foreach (['', 'all', 'upcoming', 'past', 'cancelled'] as $filter) {
+            $check('api/customer.php', ['action' => 'bookings', 'filter' => $filter],
+                'Customer booking filter ' . ($filter === '' ? '(empty)' : $filter), $customer);
+        }
+
+        foreach (['client', 'travelDate', 'guests', 'total', 'createdAt', 'bookingStatus'] as $sort) {
+            foreach (['asc', 'desc'] as $direction) {
+                $check('api/bookings.php', [
+                    'status' => 'Pending',
+                    'payment_status' => 'Unpaid',
+                    'package_id' => packageId(),
+                    'date_from' => date('Y-m-d'),
+                    'date_to' => futureDate(90),
+                    'search' => ' %_\\\\\"<>',
+                    'page' => 2,
+                    'per_page' => 1,
+                    'sort' => $sort,
+                    'direction' => $direction,
+                ], 'Booking sort/paging combination ' . $sort . '/' . $direction, $admin);
+            }
+        }
+        foreach ([['page' => 1], ['page' => 2], ['per_page' => 1], ['per_page' => 100],
+                  ['page' => 2, 'per_page' => 1]] as $paging) {
+            $check('api/bookings.php', $paging, 'Booking paging', $admin);
+        }
+        $check('api/bookings.php', [
+            'status' => '',
+            'payment_status' => '',
+            'package_id' => '',
+            'date_from' => '',
+            'date_to' => '',
+            'search' => '',
+        ], 'Empty optional booking filters', $admin);
+        assertTest($responses >= 100, 'The booking matrix did not exercise the expected filter combinations.');
+        return $responses . ' catalog/booking/customer-booking requests returned valid JSON without HTTP 500 across filters, statuses, sorts, search edge cases and paging.';
+    });
+
+    recordCase($cases, 28, 'Inquiry departure and dashboard filter combinations', static function () use ($admin): string {
+        $responses = 0;
+        $check = static function (string $endpoint, array $query, string $context) use ($admin, &$responses): void {
+            $path = $endpoint;
+            if ($query) {
+                $path .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            }
+            $response = requestHttp($admin, 'GET', $path);
+            assertJsonApiResponse($response, $context);
+            $responses++;
+        };
+
+        $inquiryStatuses = ['all', 'New', 'Responded', 'Closed'];
+        foreach ($inquiryStatuses as $status) {
+            $check('api/inquiries.php', ['status' => $status], 'Inquiry status ' . $status);
+        }
+        foreach (['', '  ', 'question', ' %_\\\\\"<>旅客'] as $search) {
+            $check('api/inquiries.php', ['search' => $search], 'Inquiry search input');
+        }
+        foreach ($inquiryStatuses as $status) {
+            $check('api/inquiries.php', ['status' => $status, 'search' => ' %_\\\\\"<>旅客'],
+                'Inquiry status/search combination ' . $status);
+        }
+        $longInquirySearch = requestHttp($admin, 'GET', 'api/inquiries.php?' .
+            http_build_query(['search' => str_repeat('x', 101)], '', '&', PHP_QUERY_RFC3986));
+        assertJsonApiResponse($longInquirySearch, 'Long inquiry search');
+        assertTest($longInquirySearch['status'] === 422, 'Long inquiry search did not return 422.');
+        $responses++;
+
+        $departureFilters = [
+            'package_id' => packageId(),
+            'from' => date('Y-m-d'),
+            'to' => futureDate(90),
+        ];
+        $departureKeys = array_keys($departureFilters);
+        for ($mask = 0; $mask < (1 << count($departureKeys)); $mask++) {
+            $query = [];
+            foreach ($departureKeys as $index => $key) {
+                if (($mask & (1 << $index)) !== 0) {
+                    $query[$key] = $departureFilters[$key];
+                }
+            }
+            $check('api/departures.php', $query, 'Departure filter subset ' . $mask);
+        }
+        $check('api/departures.php', ['from' => '', 'to' => ''], 'Empty departure date filters');
+        $check('api/departures.php', [
+            'action' => 'reservations',
+            'package_id' => packageId(),
+            'date' => futureDate(90),
+        ], 'Departure reservations lookup');
+
+        $dashboardFilters = [
+            'from' => date('Y-m-d'),
+            'to' => date('Y-m-d'),
+        ];
+        $dashboardKeys = array_keys($dashboardFilters);
+        for ($mask = 0; $mask < (1 << count($dashboardKeys)); $mask++) {
+            $query = [];
+            foreach ($dashboardKeys as $index => $key) {
+                if (($mask & (1 << $index)) !== 0) {
+                    $query[$key] = $dashboardFilters[$key];
+                }
+            }
+            $check('api/dashboard.php', $query, 'Dashboard date filter subset ' . $mask);
+        }
+        $check('api/dashboard.php', ['from' => '', 'to' => ''], 'Empty dashboard date filters');
+
+        foreach ([
+            ['api/bookings.php', ['status' => 'invalid']],
+            ['api/bookings.php', ['date_from' => 'not-a-date']],
+            ['api/bookings.php', ['page' => 0]],
+            ['api/bookings.php', ['per_page' => 101]],
+            ['api/bookings.php', ['sort' => 'invalid']],
+            ['api/inquiries.php', ['status' => 'invalid']],
+            ['api/departures.php', ['from' => 'not-a-date']],
+            ['api/departures.php', ['package_id' => '']],
+            ['api/dashboard.php', ['from' => 'not-a-date']],
+            ['api/dashboard.php', ['from' => futureDate(2), 'to' => date('Y-m-d')]],
+        ] as $invalid) {
+            $check($invalid[0], $invalid[1], 'Invalid filter input');
+        }
+        assertTest($responses >= 35, 'The inquiry/departure/dashboard matrix did not exercise enough filter cases.');
+        return $responses . ' inquiry, departure and dashboard requests returned valid JSON without HTTP 500 across filter subsets, statuses, date ranges, empty and invalid inputs.';
+    });
+
+    recordCase($cases, 29, 'Passenger reads and direct-file access guards', static function () use ($admin, $customer): string {
+        $bookingId = (int) dbValue(
+            'SELECT booking_id FROM bookings_reservations WHERE customer_id = :customer_id ORDER BY booking_id DESC LIMIT 1',
+            ['customer_id' => dbValue('SELECT customer_id FROM customers WHERE email = :email', ['email' => TT_TEST_CUSTOMER_EMAIL])]
+        );
+        assertTest($bookingId > 0, 'No test booking is available for passenger reads.');
+        $detail = requestHttp($admin, 'GET', 'api/bookings.php?action=details&booking_id=' . $bookingId);
+        assertJsonApiResponse($detail, 'Admin passenger detail');
+        $customerBookings = requestHttp($customer, 'GET', 'api/customer.php?action=bookings&filter=all');
+        assertJsonApiResponse($customerBookings, 'Customer passenger booking list');
+
+        foreach ([
+            '../.git/config',
+            'api/config.local.php',
+            'database/seed.sql',
+            'tests/run-all.php',
+            'logs/',
+        ] as $path) {
+            $response = requestHttp(null, 'GET', $path);
+            assertTest(in_array($response['status'], [403, 404], true),
+                'Direct access to ' . $path . ' returned HTTP ' . $response['status'] . '.');
+        }
+        return 'Passenger-bearing responses are valid JSON; .git/config, local config, seed SQL, test runner and logs are denied with 403/404.';
     });
 } catch (Throwable $exception) {
     fwrite(STDERR, 'SETUP/ISOLATION ERROR: ' . $exception->getMessage() . PHP_EOL);
