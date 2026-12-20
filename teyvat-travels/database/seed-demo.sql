@@ -1,5 +1,3 @@
-USE teyvat_travels;
-
 INSERT INTO users_admins (username, email, role, password_hash)
 VALUES ('director', 'skillissueincteyvat@gmail.com', 'Director',
  '$2y$10$cbRP3qVk0rwZwIdoXYBgUOpHIp0A5YYtDsTPr1DAPzL.fl8AuNOU2')
