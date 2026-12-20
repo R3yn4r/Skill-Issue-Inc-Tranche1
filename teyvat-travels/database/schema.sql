@@ -1,8 +1,3 @@
-CREATE DATABASE IF NOT EXISTS teyvat_travels
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-USE teyvat_travels;
-
 -- Delete rules preserve booking and invoice history. Optional inquiry/admin links
 -- are set to NULL; dependent passenger and invoice-item rows are deleted with parents.
 CREATE TABLE IF NOT EXISTS users_admins (

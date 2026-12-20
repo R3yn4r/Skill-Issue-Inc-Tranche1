@@ -37,12 +37,16 @@ function assertCustomerResourceOwner(PDO $pdo, string $resource, int $customerId
         return;
     }
 
-    $table = $resource === 'booking' ? 'bookings_reservations' : 'clients_inquiries';
-    $idColumn = $resource === 'booking' ? 'booking_id' : 'client_id';
-    $statement = $pdo->prepare(
-        'SELECT ' . $idColumn . ' FROM ' . $table .
-        ' WHERE ' . $idColumn . ' = :id AND customer_id = :customer_id'
-    );
+    $lookupQueries = [
+        'booking' => 'SELECT booking_id FROM bookings_reservations
+                      WHERE booking_id = :id AND customer_id = :customer_id',
+        'inquiry' => 'SELECT client_id FROM clients_inquiries
+                      WHERE client_id = :id AND customer_id = :customer_id',
+    ];
+    if (!isset($lookupQueries[$resource])) {
+        jsonResponse(false, null, 'Not found.', 404);
+    }
+    $statement = $pdo->prepare($lookupQueries[$resource]);
     $statement->execute(['id' => (int) $id, 'customer_id' => $customerId]);
     if (!$statement->fetch()) {
         jsonResponse(false, null, 'Not found.', 404);
@@ -115,14 +119,14 @@ function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
     if (!in_array($filter, ['all', 'upcoming', 'past', 'cancelled'], true)) {
         jsonResponse(false, null, 'Booking filter is invalid.', 422);
     }
-    $where = 'b.customer_id = :customer_id';
-    if ($filter === 'upcoming') {
-        $where .= ' AND d.departure_date >= CURDATE() AND b.booking_status IN (\'Pending\', \'Confirmed\')';
-    } elseif ($filter === 'past') {
-        $where .= ' AND d.departure_date < CURDATE()';
-    } elseif ($filter === 'cancelled') {
-        $where .= ' AND b.booking_status = \'Cancelled\'';
-    }
+    $bookingFilters = [
+        'all' => 'b.customer_id = :customer_id',
+        'upcoming' => 'b.customer_id = :customer_id
+                       AND d.departure_date >= CURDATE()
+                       AND b.booking_status IN (\'Pending\', \'Confirmed\')',
+        'past' => 'b.customer_id = :customer_id AND d.departure_date < CURDATE()',
+        'cancelled' => 'b.customer_id = :customer_id AND b.booking_status = \'Cancelled\'',
+    ];
 
     $statement = $pdo->prepare(
         'SELECT b.booking_id, b.num_guests, b.booking_status, b.created_at,
@@ -141,7 +145,7 @@ function listCustomerBookings(PDO $pdo, int $customerId, string $filter): array
          JOIN departures d ON d.departure_id = b.departure_id
          JOIN tour_packages p ON p.package_id = d.package_id
          JOIN invoices i ON i.booking_id = b.booking_id
-         WHERE ' . $where . '
+         WHERE ' . $bookingFilters[$filter] . '
          ORDER BY d.departure_date DESC, b.created_at DESC'
     );
     $statement->execute(['customer_id' => $customerId]);

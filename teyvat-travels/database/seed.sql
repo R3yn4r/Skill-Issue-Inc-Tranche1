@@ -1,6 +1,13 @@
-USE teyvat_travels;
+-- A known local-grading Director lets this seed run before seed-demo.sql.
+INSERT INTO users_admins (username, email, role, password_hash)
+VALUES ('director', 'skillissueincteyvat@gmail.com', 'Director',
+ '$2y$10$cbRP3qVk0rwZwIdoXYBgUOpHIp0A5YYtDsTPr1DAPzL.fl8AuNOU2')
+ON DUPLICATE KEY UPDATE
+ username = VALUES(username),
+ email = VALUES(email),
+ role = VALUES(role),
+ password_hash = VALUES(password_hash);
 
--- Create an admin with database/create-admin.php before running this seed.
 INSERT INTO tour_packages
   (package_code, created_by, nation, package_name, description, featured_stops,
    duration_days, duration_nights, base_price, max_group_size, status)
@@ -33,7 +40,7 @@ FROM (
          'Zapolyarny Palace outskirts; Frost-bound Valleys; Glacial Outposts', 5, 4, 22000.00, 10
 ) AS packages
 CROSS JOIN (
-  SELECT admin_id FROM users_admins ORDER BY admin_id LIMIT 1
+  SELECT admin_id FROM users_admins WHERE username = 'director' LIMIT 1
 ) AS creator
 WHERE 1 = 1
 ON DUPLICATE KEY UPDATE

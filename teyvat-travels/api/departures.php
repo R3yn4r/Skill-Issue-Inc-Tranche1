@@ -56,15 +56,19 @@ function listDepartures(PDO $pdo): void
         $where[] = 'd.package_id = :package_id';
         $params['package_id'] = $packageId;
     }
-    foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+    $dateFilters = [
+        'from' => ['sql' => 'd.departure_date >= :from', 'parameter' => 'from'],
+        'to' => ['sql' => 'd.departure_date <= :to', 'parameter' => 'to'],
+    ];
+    foreach ($dateFilters as $key => $filter) {
         $value = $_GET[$key] ?? null;
         if ($value !== null && $value !== '') {
             $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
             if (!$date || $date->format('Y-m-d') !== $value) {
                 jsonResponse(false, null, 'Departure date range is invalid.', 422);
             }
-            $where[] = 'd.departure_date ' . $operator . ' :' . $key;
-            $params[$key] = $value;
+            $where[] = $filter['sql'];
+            $params[$filter['parameter']] = $value;
         }
     }
 
