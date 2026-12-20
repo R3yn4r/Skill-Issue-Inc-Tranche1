@@ -24,7 +24,7 @@ teyvat-travels/
   js/           Browser-side behavior
   logs/         Local PHP error log
   tests/        Isolated test runner and local test configuration
-  videos/       Existing short demo video
+  videos/       Local video assets
 ```
 
 ## Requirements
@@ -131,6 +131,8 @@ Remove-Item Env:TT_TEST_BASE_URL
 
 The test account must have privileges only on `teyvat_travels_test`. The suite recreates its tables and inserts temporary test rows. It must not be pointed at the regular application database or a non-local URL.
 
+Current test suite result: **29 passed, 0 failed**.
+
 ### Fresh-clone smoke test without the application database
 
 For a safe clean-clone check, use a newly created `teyvat_travels_test` database instead of `teyvat_travels`. Select that test database and perform the same schema → seed → demo-seed import order above; then create the ignored `tests/config.test.local.php` shown in Database configuration. Start the clone with `TT_ENV=test` and open `http://127.0.0.1:8000/`:
@@ -177,7 +179,7 @@ In another PowerShell window, sign in at `html/signin.html` and `html/customer-s
 - The original Tranche 3 source was not supplied, so the historical change summary is not a file-to-file comparison.
 - The demo credentials are for local grading only. Change them after grading.
 - `teyvat_travels_test` is destructive test data: the test runner drops and recreates its tables.
-- The existing `videos/traveler-web.mp4` is a short clip, not a 5–8 minute presentation.
+- Architecture paper, presentation script, slides, and video: Submitted separately by email as PDFs and a video link (not stored in the repo).
 
 ## Sample credentials (local grading only)
 

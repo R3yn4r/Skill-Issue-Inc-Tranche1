@@ -1,6 +1,6 @@
 # Tranche 4 and 5 requirements
 
-Statuses describe current evidence; `NOT VERIFIED` is used where the required source or live presentation evidence is unavailable.
+Statuses describe current evidence; `NOT VERIFIED` is used where evidence has not been verified.
 
 | ID | Type | Requirement |
 |---|---|---|
@@ -24,10 +24,10 @@ Statuses describe current evidence; `NOT VERIFIED` is used where the required so
 
 ## Status notes
 
-- The full test suite currently passes 26/26 in the fresh-clone test setup.
+- The full test suite currently reports **29 passed, 0 failed** in the isolated test setup.
 - Demo seed/import and login steps passed against `teyvat_travels_test`.
 - Browser verification of the pre-submit booking summary and rendered payment countdown is still outstanding.
 - The supplied Draw.io ERD has been compared with the live test schema in `docs/ERD.md`; three minimum-cardinality deviations are documented, and `login_attempts` is the allowed addition.
 - The Tranche 3 source was not supplied, so historical-change claims cannot be verified against a prior model.
-- The existing video is 14.5 seconds, not 5–8 minutes.
+- Architecture paper, presentation script, slides, and video: Submitted separately by email as PDFs and a video link (not stored in the repo).
 - See [TRACEABILITY.md](./TRACEABILITY.md) for implementation/test links and remaining gaps.

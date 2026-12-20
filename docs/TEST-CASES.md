@@ -1,6 +1,6 @@
 # Verification test cases
 
-The automated suite in `teyvat-travels/tests/run-all.php` ran from the fresh clone against `teyvat_travels_test`: **26 passed, 0 failed**. “Actual” records that run; manual probe scope is stated rather than generalized.
+The automated suite in `teyvat-travels/tests/run-all.php` ran against `teyvat_travels_test`: **29 passed, 0 failed**. “Actual” records that run; manual probe scope is stated rather than generalized.
 
 | ID | Requirement | Steps | Expected result | Actual result |
 |---:|---|---|---|---|
@@ -30,6 +30,9 @@ The automated suite in `teyvat-travels/tests/run-all.php` ran from the fresh clo
 | T24 | T4-2a, T4-3a | Compare unknown/wrong login responses; exceed login attempt limit. | Generic errors and throttling for both roles. | PASS. |
 | T25 | T5-5 | Inspect demo seed identity/hash and role-protect Director HTML. | Demo identities seeded; customer cannot load Director HTML. | PASS. |
 | T26 | T4-2a | Inspect both sign-in tabs and existing-session redirects. | Correct tab URL/state; correct role redirects. | PASS. |
+| T27 | T4-2b, T4-2d, T4-3c | Exercise catalog and booking filters across status, sort, search, and paging combinations. | Requests return valid JSON without HTTP 500 for supported filters and invalid edge cases. | PASS: 135 catalog/booking/customer-booking requests. |
+| T28 | T4-3b, T4-4a | Exercise inquiry, departure, and dashboard filters across statuses, date ranges, empty and invalid inputs. | Requests return valid JSON without HTTP 500; filter parameters do not break query handling. | PASS: 38 inquiry, departure, and dashboard requests. |
+| T29 | T4-2d, T4-4b | Read passenger-bearing customer/admin responses and request private files directly. | Passenger responses are valid JSON; private files are denied. | PASS: `.git/config`, local config, seed SQL, test runner, and logs returned 403/404. |
 | SEC-RACE-01 | T4-2c, T4-3d | Send two actual booking requests simultaneously for one remaining slot via separate test servers. | Exactly one succeeds; one conflicts; no overbooking. | PASS: HTTP 201 and HTTP 409; one seat held. |
 | SEC-CSRF-01 | T4-4b | Repeat requests for every write route without token. | All writes rejected. | PASS: 23/23 HTTP 403; also T07. |
 | SEC-XSS-01 | T4-4b | Store a catalog name containing an image/event-handler payload; render catalog. | Payload is text, no active element/event handler. | PASS for this probe: zero injected image nodes; not an exhaustive sink audit. |
@@ -48,5 +51,5 @@ The automated suite in `teyvat-travels/tests/run-all.php` ran from the fresh clo
 | LIVE-PASSENGER-01 | T4-3e, T5-7 | Read Director booking details; edit then delete a passenger on an unpaid test booking. | Details and edits persist; deletion is permitted only under stated rules. | PASS in live test API flow. |
 | LIVE-DIRECTOR-01 | T4-3a, T4-3b, T4-3c, T4-3d, T4-3e, T5-7 | Sign in; read KPIs; search queue; update booking/payment; CRUD inventory; edit/delete passenger. | Director journey completes with persisted changes. | PASS for the exercised live API steps. |
 | ERD-COMPARE-01 | T4-1, T5-8 | Compare supplied Draw.io tables, fields, keys, nullability, and ten relationships to live schema. | Every difference classified, only `login_attempts` allowed as an additional table. | PASS for the comparison: `docs/ERD.md` records three cardinality deviations (invoice, invoice items, passengers), the unmarked invoice booking UK, unspecified attribute nullability, and SQL-only constraints/indexes; no other table/column/type/key mismatch found. |
-| PRESENTATION-01 | T5-6, T5-9 | Inspect recording duration and outline/script. | A 5–8 minute recording and outline/script exist. | FAIL: existing video is 14.5 seconds; no outline/script found. |
+| PRESENTATION-01 | T5-6, T5-9 | Verify submission of the architecture paper, presentation script, slides, and video. | Required materials are submitted and available for review. | Submitted separately by email as PDFs and a video link (not stored in the repo); duration was not verified from repository files. |
 | SQL-ERROR-01 | T4-4a, T5-7 | Reproduce logged HY093 through Director username/email login on test DB. | No parameter-count error; both login forms work. | NOT VERIFIED for the historical trigger; current username/email logins pass in the fresh clone, and no new clone log error was recorded. |

@@ -4,8 +4,11 @@
 teyvat-travels/api/config.local.php
 teyvat-travels/tests/config.test.local.php
 *.local.php
+*.local*.php
 *.log
 *.bak
+*.orig
+*~
 *.zip
 *.sql
 !teyvat-travels/database/*.sql

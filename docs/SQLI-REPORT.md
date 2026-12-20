@@ -65,7 +65,7 @@ The `CONCAT()` calls in the legacy migration transform stored legacy rows; they 
 
 - Read-only search payload containing a quote/boolean/comment sequence returned HTTP 200 and zero results; no SQL error or expanded result set was observed.
 - A catalog XSS payload was also tested in-browser and rendered as text; see `TEST-CASES.md`.
-- The full suite passed 26/26, including the last-seat concurrency test, ownership/IDOR case, CSRF route sweep, and login throttling.
+- The full suite result was 29 passed, 0 failed, including the last-seat concurrency test, ownership/IDOR case, CSRF route sweep, and login throttling.
 
 ## Likely professor questions
 
