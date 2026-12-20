@@ -1,0 +1,10 @@
+<?php
+declare(strict_types=1);
+
+return [
+    'host' => '127.0.0.1',
+    'name' => 'teyvat_travels',
+    'user' => 'teyvat_app',
+    'password' => 'skillissue',
+    'charset' => 'utf8mb4',
+];
