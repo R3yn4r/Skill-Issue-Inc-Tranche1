@@ -364,6 +364,12 @@
   -webkit-box-shadow: 0 0 0 40px rgba(7,17,15,.55) inset;
   -webkit-text-fill-color: var(--cust-auth-text);
 }
+.cust-f input:autofill {
+  box-shadow: 0 0 0 40px rgba(7,17,15,.55) inset;
+  -webkit-text-fill-color: var(--cust-auth-text);
+}
+.cust-director { margin: 16px 0 0; text-align: center; font-size: .82rem; }
+.cust-director a { color: var(--cust-auth-mint); text-decoration: underline; text-underline-offset: 3px; }
 .cust-f label {
   position: absolute;
   left: 16px;
@@ -375,7 +381,9 @@
   transform-origin: left;
 }
 .cust-f input:focus + label,
-.cust-f input:not(:placeholder-shown) + label {
+.cust-f input:not(:placeholder-shown) + label,
+.cust-f input:-webkit-autofill + label,
+.cust-f input:autofill + label {
   top: 8px;
   font-size: .7rem;
   color: var(--cust-auth-mint);

@@ -177,6 +177,9 @@ function handleCustomerRequest(): void
     $pdo = database();
     $method = strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET');
     $action = $_GET['action'] ?? 'overview';
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+        requireCsrfToken();
+    }
     $actionName = is_string($action) ? $action : '';
     $input = $method === 'GET' ? [] : readOptionalCustomerJsonInput();
     guardCustomerResourceIds($pdo, $customerId, $actionName, $input);

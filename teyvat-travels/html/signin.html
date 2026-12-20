@@ -35,10 +35,10 @@
         <form class="si-form" id="si-form" novalidate data-endpoint="../api/auth/admin-login.php" data-success-url="admin-html/admin-dashboard.php">
 
           <div class="si-field">
-            <label class="si-label" for="si-username">Username <span aria-hidden="true">*</span></label>
+            <label class="si-label" for="si-username">Username or email <span aria-hidden="true">*</span></label>
             <input class="si-input" type="text" id="si-username" name="username" required
-                   maxlength="50" autocomplete="username" autocapitalize="none" spellcheck="false"
-                   placeholder="Enter your username" aria-describedby="si-username-error">
+                   maxlength="100" autocomplete="username" autocapitalize="none" spellcheck="false"
+                   placeholder="Enter your username or email" aria-describedby="si-username-error">
             <p class="si-error" id="si-username-error" hidden></p>
           </div>
 
@@ -57,10 +57,6 @@
             <p class="si-hint" id="si-caps" hidden>Caps Lock is on.</p>
           </div>
 
-          <label class="si-check">
-            <input type="checkbox" id="si-remember" name="remember">
-            <span>Keep me signed in</span>
-          </label>
 
           <!-- Server / status messages. role=alert is set by the script only for real errors. -->
           <p class="si-status" id="si-status" hidden></p>

@@ -12,47 +12,35 @@ function loginAdministrator(): void
         jsonResponse(false, null, 'Method not allowed.', 405);
     }
 
-    $input = readJsonInput();
-    $remember = $input['remember'] ?? false;
-    if (!is_bool($remember)) {
-        jsonResponse(false, null, 'Remember must be true or false.', 422);
-    }
-    if ($remember) {
-        session_set_cookie_params([
-            'lifetime' => 60 * 60 * 24 * 30,
-            'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    }
     requireCsrfToken();
-
-    $username = requireString($input, 'username', 50, 'Username');
-    if (!preg_match('/^[A-Za-z0-9._-]+$/', $username)) {
-        jsonResponse(false, null, 'Username may contain letters, numbers, dots, underscores, and hyphens.', 422);
-    }
+    $input = readJsonInput();
+    $identifier = requireString($input, 'username', 100, 'Username or email');
     $password = $input['password'] ?? null;
     if (!is_string($password) || $password === '') {
-        jsonResponse(false, null, 'Username or password is incorrect.', 401);
+        jsonResponse(false, null, 'Wrong username or password', 401);
     }
 
-    $identifier = strtolower($username);
+    $identifierKey = strtolower($identifier);
     $pdo = database();
     $ipAddress = loginClientIpAddress();
-    if (loginIsThrottled($pdo, $identifier, $ipAddress)) {
+    if (loginIsThrottled($pdo, $identifierKey, $ipAddress)) {
         jsonResponse(false, null, 'Too many sign-in attempts. Try again later.', 429);
     }
 
     $statement = $pdo->prepare(
         'SELECT admin_id, username, email, role, password_hash
-         FROM users_admins WHERE username = :username'
+         FROM users_admins
+         WHERE username = :username OR email = :email
+         LIMIT 1'
     );
-    $statement->execute(['username' => $username]);
+    $statement->execute([
+        'username' => $identifier,
+        'email' => mb_strtolower($identifier, 'UTF-8'),
+    ]);
     $admin = $statement->fetch();
     if (!$admin || !password_verify($password, (string) $admin['password_hash'])) {
-        recordLoginFailure($pdo, $identifier, $ipAddress);
-        jsonResponse(false, null, 'Username or password is incorrect.', 401);
+        recordLoginFailure($pdo, $identifierKey, $ipAddress);
+        jsonResponse(false, null, 'Wrong username or password', 401);
     }
 
     startSafeSession();
@@ -62,7 +50,7 @@ function loginAdministrator(): void
     $_SESSION['admin_role'] = (string) $admin['role'];
     $_SESSION['admin_username'] = (string) $admin['username'];
     $_SESSION['admin_email'] = (string) $admin['email'];
-    clearLoginFailures($pdo, $identifier, $ipAddress);
+    clearLoginFailures($pdo, $identifierKey, $ipAddress);
 
     jsonResponse(true, [
         'user' => [

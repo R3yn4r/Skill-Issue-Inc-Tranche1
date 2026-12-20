@@ -17,7 +17,6 @@
 
   const usernameInput = document.getElementById("si-username");
   const passwordInput = document.getElementById("si-password");
-  const rememberInput = document.getElementById("si-remember");
   const revealButton = document.getElementById("si-reveal");
   const capsHint = document.getElementById("si-caps");
   const statusBox = document.getElementById("si-status");
@@ -32,8 +31,9 @@
   function getError(field) {
     if (field === usernameInput) {
       const value = field.value.trim();
-      if (!value) return "Enter your username.";
-      return USERNAME_PATTERN.test(value) ? "" : "Use up to 50 letters, numbers, dots, underscores or hyphens.";
+      if (!value) return "Enter your username or email.";
+      const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      return validEmail || USERNAME_PATTERN.test(value) ? "" : "Enter a valid username or email.";
     }
 
     if (field === passwordInput) {
@@ -82,6 +82,7 @@
   function setBusy(busy) {
     isSubmitting = busy;
     submitButton.setAttribute("aria-busy", String(busy));
+    submitButton.disabled = busy;
     submitLabel.textContent = busy ? "Signing in" : "Sign in";
     fields.forEach(function (field) {
       field.readOnly = busy;
@@ -239,8 +240,7 @@
     setBusy(true);
     const result = await requestSignIn({
       username: usernameInput.value.trim(),
-      password: passwordInput.value,
-      remember: rememberInput.checked
+      password: passwordInput.value
     });
 
     if (result.status === "ok") {
@@ -252,7 +252,7 @@
 
     setBusy(false);
     if (result.status === "invalid") {
-      showStatus("Username or password is incorrect.", "error");
+      showStatus("Wrong username or password", "error");
       passwordInput.value = "";
       passwordInput.focus();
     } else if (result.status === "throttled") {
@@ -273,4 +273,20 @@
     capsHint.hidden = true;
   });
   form.addEventListener("submit", handleSubmit);
+
+  fetch("../api/auth/me.php", {
+    method: "GET",
+    credentials: "same-origin",
+    headers: { Accept: "application/json" }
+  }).then(function (response) {
+    return response.ok ? response.json() : null;
+  }).then(function (result) {
+    const data = result && result.data ? result.data : null;
+    if (!data || !data.authenticated) return;
+    if (data.actor === "admin") {
+      window.location.replace("../html/admin-html/admin-dashboard.php");
+    } else if (data.actor === "customer") {
+      window.location.replace("../html/customer-html/overview.php");
+    }
+  }).catch(function () {});
 })();

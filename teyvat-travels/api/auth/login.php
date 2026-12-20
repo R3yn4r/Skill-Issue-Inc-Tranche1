@@ -12,22 +12,8 @@ function loginCustomer(): void
         jsonResponse(false, null, 'Method not allowed.', 405);
     }
 
-    $input = readJsonInput();
-    $remember = $input['remember'] ?? false;
-    if (!is_bool($remember)) {
-        jsonResponse(false, null, 'Remember must be true or false.', 422);
-    }
-    if ($remember) {
-        session_set_cookie_params([
-            'lifetime' => 60 * 60 * 24 * 30,
-            'path' => '/',
-            'secure' => isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    }
-
     requireCsrfToken();
+    $input = readJsonInput();
     $email = requireValidEmail($input, 'email', 'Email');
     $password = $input['password'] ?? null;
     if (!is_string($password) || $password === '') {

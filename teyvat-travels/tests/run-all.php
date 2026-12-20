@@ -63,7 +63,8 @@ $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
 
 $schema = file_get_contents($appRoot . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'schema.sql');
 $seed = file_get_contents($appRoot . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'seed.sql');
-if (!is_string($schema) || !is_string($seed)) {
+ $seedDemo = file_get_contents($appRoot . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'seed-demo.sql');
+if (!is_string($schema) || !is_string($seed) || !is_string($seedDemo)) {
     throw new RuntimeException('Could not read the schema and seed files.');
 }
 $schema = preg_replace(
@@ -108,6 +109,8 @@ $adminInsert->execute([
 $testAdminId = (int) $pdo->lastInsertId();
 $seed = preg_replace('/\bUSE\s+teyvat_travels_test\s*;/i', '', $seed);
 $pdo->exec((string) $seed);
+$seedDemo = preg_replace('/\bUSE\s+teyvat_travels\s*;/i', '', $seedDemo);
+$pdo->exec((string) $seedDemo);
 $customerInsert = $pdo->prepare(
     'INSERT INTO customers (full_name, email, contact_number, password_hash)
      VALUES (:full_name, :email, :contact_number, :password_hash)'
@@ -430,8 +433,128 @@ try {
 
     recordCase($cases, 6, 'Admin and customer endpoints stay isolated', static function () use ($admin, $customer): string {
         assertTest(requestHttp($customer, 'GET', 'api/dashboard.php')['status'] === 403, 'Customer accessed admin data.');
-        assertTest(requestHttp($admin, 'GET', 'api/customer.php?action=profile')['status'] === 401, 'Admin accessed the customer profile.');
+        $adminProfileStatus = requestHttp($admin, 'GET', 'api/customer.php?action=profile')['status'];
+        assertTest(in_array($adminProfileStatus, [401, 403], true), 'Admin unexpectedly accessed the customer profile with status ' . $adminProfileStatus . '.');
         return 'Each role is denied access to the other portal.';
+    });
+
+    recordCase($cases, 23, 'Director login by username and email', static function (): string {
+        $byUsername = loginActor('api/auth/admin-login.php', [
+            'username' => TT_TEST_ADMIN_USERNAME,
+            'password' => TT_TEST_ADMIN_PASSWORD,
+        ]);
+        assertTest(($byUsername['csrf'] ?? '') !== '', 'Username login did not establish a session.');
+        $byEmail = loginActor('api/auth/admin-login.php', [
+            'username' => TT_TEST_ADMIN_EMAIL,
+            'password' => TT_TEST_ADMIN_PASSWORD,
+        ]);
+        $me = requestHttp($byEmail, 'GET', 'api/auth/me.php');
+        assertTest(($me['json']['data']['actor'] ?? '') === 'admin', 'Email login did not establish an admin session.');
+        return 'Director login accepts both the username and email of a users_admins row.';
+    });
+
+    recordCase($cases, 24, 'Wrong credentials and throttling are generic', static function (): string {
+        $unknownCustomer = anonymousActor();
+        $unknown = requestHttp($unknownCustomer, 'POST', 'api/auth/login.php', [
+            'email' => 'missing-' . bin2hex(random_bytes(4)) . '@example.test',
+            'password' => 'WrongPassword123',
+        ]);
+        $wrongCustomer = anonymousActor();
+        $wrong = requestHttp($wrongCustomer, 'POST', 'api/auth/login.php', [
+            'email' => TT_TEST_CUSTOMER_EMAIL,
+            'password' => 'WrongPassword123',
+        ]);
+        assertTest($unknown['status'] === 401 && $wrong['status'] === 401, 'Customer wrong credentials did not return 401.');
+        assertTest(($unknown['json']['error'] ?? '') === ($wrong['json']['error'] ?? ''),
+            'Unknown and known customer accounts returned different errors.');
+
+        $unknownDirector = anonymousActor();
+        $unknownAdmin = requestHttp($unknownDirector, 'POST', 'api/auth/admin-login.php', [
+            'username' => 'missing-director',
+            'password' => 'WrongPassword123',
+        ]);
+        $wrongDirector = anonymousActor();
+        $wrongAdmin = requestHttp($wrongDirector, 'POST', 'api/auth/admin-login.php', [
+            'username' => TT_TEST_ADMIN_USERNAME,
+            'password' => 'WrongPassword123',
+        ]);
+        assertTest(($unknownAdmin['json']['error'] ?? '') === 'Wrong username or password' &&
+            ($wrongAdmin['json']['error'] ?? '') === 'Wrong username or password',
+            'Unknown and wrong director credentials do not use the required generic message.');
+
+        $GLOBALS['testDb']->exec('DELETE FROM login_attempts');
+        for ($index = 0; $index < 5; $index++) {
+            $actor = anonymousActor();
+            requestHttp($actor, 'POST', 'api/auth/admin-login.php', [
+                'username' => 'not-a-director',
+                'password' => 'WrongPassword123',
+            ]);
+        }
+        $throttled = anonymousActor();
+        $throttledResponse = requestHttp($throttled, 'POST', 'api/auth/admin-login.php', [
+            'username' => TT_TEST_ADMIN_USERNAME,
+            'password' => TT_TEST_ADMIN_PASSWORD,
+        ]);
+        assertTest($throttledResponse['status'] === 429, 'Director throttling did not return 429.');
+
+        $GLOBALS['testDb']->exec('DELETE FROM login_attempts');
+        for ($index = 0; $index < 5; $index++) {
+            $actor = anonymousActor();
+            requestHttp($actor, 'POST', 'api/auth/login.php', [
+                'email' => 'throttle-' . $index . '@example.test',
+                'password' => 'WrongPassword123',
+            ]);
+        }
+        $customerThrottle = anonymousActor();
+        $customerThrottleResponse = requestHttp($customerThrottle, 'POST', 'api/auth/login.php', [
+            'email' => TT_TEST_CUSTOMER_EMAIL,
+            'password' => TT_TEST_CUSTOMER_PASSWORD,
+        ]);
+        assertTest($customerThrottleResponse['status'] === 429, 'Customer throttling did not return 429.');
+        $GLOBALS['testDb']->exec('DELETE FROM login_attempts');
+        return 'Both unknown/wrong credential pairs are generic and both forms throttle after failures.';
+    });
+
+    recordCase($cases, 25, 'Director demo seed and cross-role HTML guard', static function () use ($customer): string {
+        $director = dbOne(
+            'SELECT username, email, role, password_hash FROM users_admins WHERE username = :username',
+            ['username' => 'director']
+        );
+        assertTest(is_array($director), 'The demo director row is missing.');
+        assertTest($director['email'] === 'skillissueincteyvat@gmail.com' && $director['role'] === 'Director',
+            'The demo director identity or role is wrong.');
+        assertTest($director['password_hash'] === '$2y$10$cbRP3qVk0rwZwIdoXYBgUOpHIp0A5YYtDsTPr1DAPzL.fl8AuNOU2',
+            'The demo director hash was not used exactly.');
+        $demoCustomer = dbOne(
+            'SELECT email, password_hash FROM customers WHERE email = :email',
+            ['email' => 'customer@teyvat.test']
+        );
+        assertTest(is_array($demoCustomer), 'The demo customer row is missing.');
+        assertTest((string) $demoCustomer['password_hash'] === '$2y$10$v.xtPLedsUA/4Re3YBq0reBJ0W2YducdpEoZz3lPM/baohrKcEoxi',
+            'The demo customer hash was not used exactly.');
+
+        $html = requestHttp($customer, 'GET', 'html/admin-html/admin-dashboard.php');
+        assertTest($html['status'] === 403, 'A customer session opened a director HTML page.');
+        return 'Demo accounts are seeded safely; customer sessions receive 403 on director HTML.';
+    });
+
+    recordCase($cases, 26, 'Sign-in redirect and tab behavior', static function (): string {
+        $customerHtml = file_get_contents($GLOBALS['testAppRoot'] . DIRECTORY_SEPARATOR . 'html' . DIRECTORY_SEPARATOR . 'customer-signin.html');
+        $directorHtml = file_get_contents($GLOBALS['testAppRoot'] . DIRECTORY_SEPARATOR . 'html' . DIRECTORY_SEPARATOR . 'signin.html');
+        $customerJs = file_get_contents($GLOBALS['testAppRoot'] . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'customer-auth.js');
+        $directorJs = file_get_contents($GLOBALS['testAppRoot'] . DIRECTORY_SEPARATOR . 'js' . DIRECTORY_SEPARATOR . 'signin.js');
+        assertTest(is_string($customerHtml) && is_string($directorHtml) &&
+            is_string($customerJs) && is_string($directorJs), 'Sign-in source could not be read.');
+        assertTest(strpos($customerJs, 'replaceState') !== false &&
+            strpos($customerJs, 'aria-selected') !== false,
+            'Customer tabs do not update the URL and aria-selected state.');
+        assertTest(strpos($customerJs, 'data.actor === "customer"') !== false &&
+            strpos($directorJs, 'data.actor === "admin"') !== false,
+            'Already-signed-in redirect logic is missing.');
+        assertTest(strpos($directorHtml, 'Keep me signed in') === false &&
+            strpos($customerHtml, 'Keep me signed in') === false,
+            'A remember-me checkbox remains on a sign-in page.');
+        return 'Both sign-in pages redirect existing sessions and customer tab state follows ?tab.';
     });
 
     recordCase($cases, 7, 'CSRF protects every write route', static function () use ($admin, $customer): string {
@@ -462,7 +585,7 @@ try {
         ];
         foreach ($writes as [$actor, $method, $path, $body]) {
             $response = requestHttp($actor, $method, $path, $body, false);
-            assertTest($response['status'] === 403, $method . ' ' . $path . ' accepted a missing CSRF token.');
+            assertTest($response['status'] === 403, $method . ' ' . $path . ' missing-CSRF status was ' . $response['status'] . ' instead of 403.');
         }
         return count($writes) . ' admin, customer, authentication and inquiry writes rejected missing CSRF tokens.';
     });
@@ -573,7 +696,8 @@ try {
         $first = createBooking($customer, $package, $departure, 1);
         assertTest($first['status'] === 201, 'First slot booking failed.');
         $full = createBooking($customer, $package, $departure, 1);
-        assertTest($full['status'] === 409, 'Pending booking did not hold the final slot.');
+        assertTest($full['status'] === 409, 'Pending booking did not hold the final slot; status was ' . $full['status'] .
+            ', error ' . (string) ($full['json']['error'] ?? '') . '.');
         $reject = requestHttp($admin, 'POST', 'api/bookings.php?action=status', [
             'reference_no' => responseData($first)['reference_no'], 'status' => 'Rejected',
         ]);

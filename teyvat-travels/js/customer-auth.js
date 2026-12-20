@@ -63,8 +63,12 @@
     document.getElementById("cust-tab-up").setAttribute("aria-selected", String(tab === "up"));
     subtitle.textContent = tabCopy[tab];
     done.textContent = "";
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab === "up" ? "signup" : "signin");
+    window.history.replaceState({}, "", url);
   }
-
+  const initialTab = new URL(window.location.href).searchParams.get("tab");
+  go(initialTab === "signup" ? "up" : "in");
   document.getElementById("cust-tab-in").addEventListener("click", function () { go("in"); });
   document.getElementById("cust-tab-up").addEventListener("click", function () { go("up"); });
   document.querySelectorAll("[data-cust-go]").forEach(function (button) {
@@ -78,6 +82,8 @@
       const show = input.type === "password";
       input.type = show ? "text" : "password";
       button.textContent = show ? "Hide" : "Show";
+      button.setAttribute("aria-pressed", String(show));
+      button.setAttribute("aria-label", show ? "Hide password" : "Show password");
     });
   });
 
@@ -93,7 +99,6 @@
     event.preventDefault();
     const email = signinForm.elements.email.value.trim();
     const password = signinForm.elements.password.value;
-    const remember = signinForm.elements.remember.checked;
     const emailValid = emailPattern.test(email);
     const passwordValid = password.length >= 8;
     setBad("cust-login-email", !emailValid);
@@ -109,6 +114,10 @@
     }
 
     try {
+      const submit = signinForm.querySelector(".cust-cta");
+      submit.disabled = true;
+      submit.setAttribute("aria-busy", "true");
+      submit.textContent = "Signing in...";
       const token = await ensureCsrfToken();
       const data = await request(new URL("api/auth/login.php", root).href, {
         method: "POST",
@@ -116,7 +125,7 @@
           "Content-Type": "application/json",
           "X-CSRF-Token": token
         },
-        body: JSON.stringify({ email: email, password: password, remember: remember })
+        body: JSON.stringify({ email: email, password: password })
       });
       done.textContent = "Signed in. Opening your journeys\u2026";
       const redirect = data.redirect.indexOf("customer-html/") === 0 ||
@@ -128,7 +137,13 @@
       }, 400);
     } catch (error) {
       setBad("cust-login-password", true);
-      message.textContent = error.message;
+      const submit = signinForm.querySelector(".cust-cta");
+      submit.disabled = false;
+      submit.removeAttribute("aria-busy");
+      submit.textContent = "Sign in";
+      message.textContent = /fetch|network|failed/i.test(error.message)
+        ? "We could not reach the server. Check your connection and try again."
+        : error.message;
     }
   });
 
@@ -194,4 +209,17 @@
       message.textContent = error.message;
     }
   });
+
+  ensureCsrfToken().then(function () {
+    return request(new URL("api/auth/me.php", root).href, {
+      headers: { Accept: "application/json" }
+    });
+  }).then(function (data) {
+    if (!data || !data.authenticated) return;
+    if (data.actor === "customer") {
+      window.location.replace(new URL("html/customer-html/overview.php", root).href);
+    } else if (data.actor === "admin") {
+      window.location.replace(new URL("html/admin-html/admin-dashboard.php", root).href);
+    }
+  }).catch(function () {});
 })();

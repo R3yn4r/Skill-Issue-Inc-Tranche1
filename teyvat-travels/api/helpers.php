@@ -136,6 +136,11 @@ function requireCsrfToken(): void
 function requireAdminPage(): array
 {
     startSafeSession();
+    if (!empty($_SESSION['customer_id']) && empty($_SESSION['admin_id'])) {
+        http_response_code(403);
+        echo 'Forbidden';
+        exit;
+    }
     $hasAdminSession = !empty($_SESSION['admin_id']) && is_int($_SESSION['admin_id']);
     $hasCustomerSession = !empty($_SESSION['customer_id']) && is_int($_SESSION['customer_id']);
     if (!$hasAdminSession && !$hasCustomerSession) {

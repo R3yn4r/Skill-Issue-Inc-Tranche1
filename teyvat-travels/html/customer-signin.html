@@ -42,15 +42,13 @@
       <div class="cust-f cust-f--has-btn">
         <input id="cust-login-password" name="password" type="password" placeholder=" " autocomplete="current-password" required>
         <label for="cust-login-password">Password</label>
-        <button type="button" class="cust-show" data-cust-reveal="cust-login-password">Show</button>
+        <button type="button" class="cust-show" data-cust-reveal="cust-login-password" aria-controls="cust-login-password" aria-pressed="false" aria-label="Show password">Show</button>
       </div>
       <div class="cust-msg" id="cust-login-message" role="alert"></div>
-      <div class="cust-row">
-        <label><input type="checkbox" name="remember"> Keep me signed in</label>
-      </div>
       <button class="cust-cta" type="submit">Sign in</button>
       <p class="cust-note">New here? <button type="button" data-cust-go="up">Create an account</button></p>
     </form>
+    <p class="cust-director"><a href="signin.html">Director login <span aria-hidden="true">&#8594;</span></a></p>
 
     <form id="cust-signup" role="tabpanel" aria-labelledby="cust-tab-up" hidden novalidate>
       <div class="cust-f">
@@ -68,12 +66,12 @@
       <div class="cust-f cust-f--has-btn">
         <input id="cust-register-password" name="password" type="password" placeholder=" " autocomplete="new-password" required>
         <label for="cust-register-password">Password</label>
-        <button type="button" class="cust-show" data-cust-reveal="cust-register-password">Show</button>
+        <button type="button" class="cust-show" data-cust-reveal="cust-register-password" aria-controls="cust-register-password" aria-pressed="false" aria-label="Show password">Show</button>
       </div>
       <div class="cust-f cust-f--has-btn">
         <input id="cust-register-confirm" name="password_confirm" type="password" placeholder=" " autocomplete="new-password" required>
         <label for="cust-register-confirm">Confirm password</label>
-        <button type="button" class="cust-show" data-cust-reveal="cust-register-confirm">Show</button>
+        <button type="button" class="cust-show" data-cust-reveal="cust-register-confirm" aria-controls="cust-register-confirm" aria-pressed="false" aria-label="Show password">Show</button>
       </div>
       <div class="cust-msg" id="cust-register-message" role="alert"></div>
       <button class="cust-cta" type="submit">Create account</button>

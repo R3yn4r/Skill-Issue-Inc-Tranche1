@@ -115,6 +115,10 @@ function createBooking(PDO $pdo, array $input): void
             $pdo->rollBack();
             jsonResponse(false, null, 'Package or departure was not found.', 404);
         }
+        if ($departure['status'] === 'Full') {
+            $pdo->rollBack();
+            jsonResponse(false, null, 'This departure is full.', 409);
+        }
         if ($departure['package_status'] !== 'Active' || $departure['status'] !== 'Open' ||
             $departure['departure_date'] < date('Y-m-d')) {
             $pdo->rollBack();
