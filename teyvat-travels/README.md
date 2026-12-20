@@ -1,8 +1,3 @@
 # Teyvat Travels
 
-## Sample test credentials (local grading only)
-
-| Account | Username | Email | Password |
-| --- | --- | --- | --- |
-| Director | `director` | `skillissueincteyvat@gmail.com` | `skillissue1234` |
-| Customer | - | `customer@teyvat.test` | `TeyvatCustomer123!` |
+See the [repository-root README](../README.md) for setup, test, feature, and local-grading credential instructions.

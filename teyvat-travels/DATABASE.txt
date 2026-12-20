@@ -1,66 +1,125 @@
 Teyvat Travels database
 
-Text ERD
+This text data dictionary matches the SQL schema in database/schema.sql. The Mermaid
+diagram and the explicitly limited Draw.io comparison are in ../docs/ERD.md.
 
-users_admins (admin_id INT PK, username VARCHAR(50) UK, password_hash VARCHAR(255),
-email VARCHAR(100) UK, role VARCHAR(50), created_at TIMESTAMP)
-  1 -> 0..many tour_packages through tour_packages.created_by
-  0..1 -> 0..many bookings_reservations through bookings_reservations.reviewed_by
+Tables and columns
 
-customers (customer_id INT PK, full_name VARCHAR(60), email VARCHAR(100) UK,
-contact_number VARCHAR(15), password_hash VARCHAR(255), created_at TIMESTAMP)
-  1 -> 0..many bookings_reservations through bookings_reservations.customer_id
-  0..1 -> 0..many clients_inquiries through clients_inquiries.customer_id
+users_admins
+  admin_id INT NOT NULL PK AUTO_INCREMENT
+  username VARCHAR(50) NOT NULL UNIQUE
+  password_hash VARCHAR(255) NOT NULL
+  email VARCHAR(100) NOT NULL UNIQUE
+  role VARCHAR(50) NOT NULL CHECK Director/Admin
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-tour_packages (package_id INT PK, package_code VARCHAR(10) UK, created_by INT FK,
-nation VARCHAR(20), package_name VARCHAR(100), description TEXT, featured_stops TEXT,
-duration_days INT, duration_nights INT, base_price DECIMAL(10,2),
-max_group_size INT, status VARCHAR(10))
-  1 -> 0..many departures through departures.package_id
-  0..1 -> 0..many clients_inquiries through clients_inquiries.package_id
+customers
+  customer_id INT NOT NULL PK AUTO_INCREMENT
+  full_name VARCHAR(60) NOT NULL
+  email VARCHAR(100) NOT NULL UNIQUE
+  contact_number VARCHAR(15) NOT NULL
+  password_hash VARCHAR(255) NOT NULL
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-departures (departure_id INT PK, package_id INT FK, departure_date DATE,
-total_slots INT, status VARCHAR(15))
-  1 -> 0..many bookings_reservations through bookings_reservations.departure_id
+tour_packages
+  package_id INT NOT NULL PK AUTO_INCREMENT
+  package_code VARCHAR(10) NOT NULL UNIQUE
+  created_by INT NOT NULL FK -> users_admins.admin_id
+  nation VARCHAR(20) NOT NULL
+  package_name VARCHAR(100) NOT NULL
+  description TEXT NOT NULL
+  featured_stops TEXT NOT NULL
+  duration_days INT NOT NULL CHECK > 0
+  duration_nights INT NOT NULL CHECK 0..duration_days
+  base_price DECIMAL(10,2) NOT NULL CHECK >= 0
+  max_group_size INT NOT NULL CHECK > 0
+  status VARCHAR(10) NOT NULL DEFAULT 'Active' CHECK Active/Inactive
 
-bookings_reservations (booking_id INT PK, customer_id INT FK, departure_id INT FK,
-reviewed_by INT nullable FK, num_guests INT, booking_status VARCHAR(15),
-reviewed_at TIMESTAMP, created_at TIMESTAMP)
-  1 -> exactly 1 invoices through invoices.booking_id
-  1 -> 1..many passengers through passengers.booking_id
+departures
+  departure_id INT NOT NULL PK AUTO_INCREMENT
+  package_id INT NOT NULL FK -> tour_packages.package_id
+  departure_date DATE NOT NULL
+  total_slots INT NOT NULL CHECK > 0
+  status VARCHAR(15) NOT NULL DEFAULT 'Open' CHECK Open/Full/Closed
 
-invoices (invoice_id INT PK, booking_id INT UK/FK, invoice_no VARCHAR(20) UK,
-issue_date DATE, due_date DATE, total_amount DECIMAL(10,2),
-amount_paid DECIMAL(10,2), payment_status VARCHAR(15),
-reference_no VARCHAR(20) UK, created_at TIMESTAMP)
-  1 -> 1..many invoice_items through invoice_items.invoice_id
+bookings_reservations
+  booking_id INT NOT NULL PK AUTO_INCREMENT
+  customer_id INT NOT NULL FK -> customers.customer_id
+  departure_id INT NOT NULL FK -> departures.departure_id
+  reviewed_by INT NULL FK -> users_admins.admin_id
+  num_guests INT NOT NULL CHECK > 0
+  booking_status VARCHAR(15) NOT NULL DEFAULT 'Pending'
+    CHECK Pending/Confirmed/Cancelled/Completed/Rejected
+  reviewed_at TIMESTAMP NULL DEFAULT NULL
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-passengers (passenger_id INT PK, booking_id INT FK, full_name VARCHAR(60),
-age INT, contact_number VARCHAR(15), notes VARCHAR(255))
+passengers
+  passenger_id INT NOT NULL PK AUTO_INCREMENT
+  booking_id INT NOT NULL FK -> bookings_reservations.booking_id
+  full_name VARCHAR(60) NOT NULL
+  age INT NOT NULL CHECK >= 0
+  contact_number VARCHAR(15) NOT NULL
+  notes VARCHAR(255) NULL
 
-invoice_items (item_id INT PK, invoice_id INT FK, description VARCHAR(150),
-quantity INT, unit_price DECIMAL(10,2), line_total DECIMAL(10,2))
+invoices
+  invoice_id INT NOT NULL PK AUTO_INCREMENT
+  booking_id INT NOT NULL UNIQUE FK -> bookings_reservations.booking_id
+  invoice_no VARCHAR(20) NOT NULL UNIQUE
+  issue_date DATE NOT NULL
+  due_date DATE NOT NULL
+  total_amount DECIMAL(10,2) NOT NULL CHECK >= 0
+  amount_paid DECIMAL(10,2) NOT NULL DEFAULT 0.00
+    CHECK 0 <= amount_paid <= total_amount
+  payment_status VARCHAR(15) NOT NULL DEFAULT 'Unpaid'
+    CHECK Unpaid/Partially Paid/Paid/Overdue
+  reference_no VARCHAR(20) NOT NULL UNIQUE
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-clients_inquiries (client_id INT PK, customer_id INT nullable FK,
-package_id INT nullable FK, full_name VARCHAR(60), email VARCHAR(100),
-contact_number VARCHAR(15), message TEXT, inquiry_status VARCHAR(15),
-submitted_at TIMESTAMP)
+invoice_items
+  item_id INT NOT NULL PK AUTO_INCREMENT
+  invoice_id INT NOT NULL FK -> invoices.invoice_id
+  description VARCHAR(150) NOT NULL
+  quantity INT NOT NULL CHECK > 0
+  unit_price DECIMAL(10,2) NOT NULL CHECK >= 0
+  line_total DECIMAL(10,2) NOT NULL CHECK >= 0
 
-login_attempts (id INT PK, identifier VARCHAR(100), ip_address VARCHAR(45),
-attempted_at TIMESTAMP, indexed by identifier/IP/time) is the one permitted
-supporting table; add it to the ERD diagram.
+clients_inquiries
+  client_id INT NOT NULL PK AUTO_INCREMENT
+  customer_id INT NULL FK -> customers.customer_id
+  package_id INT NULL FK -> tour_packages.package_id
+  full_name VARCHAR(60) NOT NULL
+  email VARCHAR(100) NOT NULL
+  contact_number VARCHAR(15) NOT NULL
+  message TEXT NOT NULL
+  inquiry_status VARCHAR(15) NOT NULL DEFAULT 'New' CHECK New/Responded/Closed
+  submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-Table descriptions
+login_attempts (allowed supporting table)
+  id INT NOT NULL PK AUTO_INCREMENT
+  identifier VARCHAR(100) NOT NULL
+  ip_address VARCHAR(45) NOT NULL
+  attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
-- users_admins stores administrator usernames, unique email addresses, password hashes, roles, and creation timestamps.
-- customers stores customer contact details, unique email addresses, password hashes, and creation timestamps.
-- tour_packages stores the package catalog, its creator, itinerary, duration, price, group limit, and publication status.
-- departures stores dated package departures, their total slot counts, and Open/Full/Closed status.
-- bookings_reservations stores required-customer reservations, their departure, guest count, review metadata, and booking status.
-- passengers stores the traveler details for each reservation.
-- invoices stores one uniquely numbered, referenced invoice and its due date, totals, payment status, and paid amount for a reservation.
-- invoice_items stores the priced line items belonging to an invoice.
-- clients_inquiries stores guest or customer inquiries, with an optional customer and package association.
-- login_attempts stores login identifiers, client IP addresses, and attempt timestamps for throttling.
+Relationships and cardinalities
 
-Foreign-key delete rules are documented in database/schema.sql: core account, package, departure, booking, and invoice history is restricted from deletion; optional inquiry/admin links are set to NULL; passenger and invoice-item children cascade when their parent is deleted.
+1. users_admins 1 -> 0..many tour_packages; package creator is required.
+2. users_admins 0..1 -> 0..many bookings_reservations; reviewer is nullable.
+3. tour_packages 1 -> 0..many departures.
+4. departures 1 -> 0..many bookings_reservations.
+5. customers 1 -> 0..many bookings_reservations.
+6. Each booking has 0..1 invoice in SQL; each invoice has exactly 1 booking (unique required FK). The ERD requires exactly 1 invoice per booking; SQL's optional invoice is a deviation.
+7. Each invoice has 0..many invoice_items in SQL. The ERD requires 1..many; SQL permitting zero is a deviation.
+8. Each booking has 0..many passengers in SQL. The ERD requires 1..many; SQL permitting zero is a deviation.
+9. tour_packages 0..many -> clients_inquiries; each inquiry has 0..1 package.
+10. customers 0..many -> clients_inquiries; each inquiry has 0..1 customer.
+
+Delete rules
+
+Core account/package/departure/booking/invoice history uses RESTRICT where defined.
+Reviewer and optional inquiry links use SET NULL. Passengers and invoice_items cascade
+when their parent booking/invoice is deleted. See database/schema.sql for exact keys,
+indexes, and constraint names.
+
+The supplied Draw.io ERD comparison, including the three cardinality deviations,
+the invoice booking_id UNIQUE marker, and SQL-only constraints/indexes, is in
+../docs/ERD.md. login_attempts is the allowed supporting-table addition.
