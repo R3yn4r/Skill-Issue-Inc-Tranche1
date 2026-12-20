@@ -70,7 +70,7 @@ requireCustomerPage();
         <div class="cust-table-wrap">
           <table class="cust-table">
             <thead>
-              <tr><th scope="col">Package / destination</th><th scope="col">Booking reference</th><th scope="col">Departure</th><th scope="col">Travellers</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col"><span class="cust-visually-hidden">Actions</span></th></tr>
+              <tr><th scope="col">Package / destination</th><th scope="col">Booking reference</th><th scope="col">Departure</th><th scope="col">Travellers</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col">Payment</th><th scope="col"><span class="cust-visually-hidden">Actions</span></th></tr>
             </thead>
             <tbody id="cust-bookings-list"></tbody>
           </table>
@@ -103,8 +103,32 @@ requireCustomerPage();
                   <ol id="cust-detail-stops"></ol>
                 </div>
                 <div class="cust-detail-list">
-                  <h4>Passengers</h4>
-                  <ul id="cust-detail-passengers"></ul>
+                  <div class="cust-section-heading">
+                    <h4>Passengers</h4>
+                    <button class="cust-btn cust-btn--quiet" type="button" id="cust-passenger-edit" hidden>Edit passenger details</button>
+                  </div>
+                  <div class="cust-table-wrap">
+                    <table class="cust-table" aria-label="Passenger details">
+                      <thead><tr><th scope="col">Name</th><th scope="col">Age</th><th scope="col">Contact</th><th scope="col">Notes</th></tr></thead>
+                      <tbody id="cust-detail-passengers"></tbody>
+                    </table>
+                  </div>
+                  <p class="cust-message" id="cust-passenger-message" role="status"></p>
+                  <div id="cust-passenger-editor" hidden>
+                    <form id="cust-passenger-form">
+                      <div class="cust-table-wrap">
+                        <table class="cust-table" aria-label="Edit passenger details">
+                          <thead><tr><th scope="col">Name</th><th scope="col">Age</th><th scope="col">Contact</th><th scope="col">Notes</th></tr></thead>
+                          <tbody id="cust-passenger-edit-rows"></tbody>
+                        </table>
+                      </div>
+                      <p class="cust-error" id="cust-passenger-form-message" role="alert"></p>
+                      <div class="cust-dialog__actions">
+                        <button class="cust-btn cust-btn--quiet" type="button" id="cust-passenger-edit-cancel">Cancel</button>
+                        <button class="cust-btn cust-btn--primary" type="submit">Save passenger details</button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               </section>
             </div>
@@ -125,6 +149,7 @@ requireCustomerPage();
                 </dl>
                 <div class="cust-price-card__total"><span>Invoice total</span><strong id="cust-detail-total"></strong></div>
                 <p class="cust-muted" id="cust-detail-payment"></p>
+                <p class="cust-countdown" id="cust-detail-countdown" role="timer" aria-live="off"></p>
                 <ul class="cust-price-card__items" id="cust-detail-items"></ul>
               </section>
             </aside>
@@ -137,6 +162,6 @@ requireCustomerPage();
       </dialog>
     </main>
   </div>
-  <script src="../../js/customer-account.js" defer></script>
+  <script src="../../js/customer-account.js?v=passenger-deadline-1" defer></script>
 </body>
 </html>

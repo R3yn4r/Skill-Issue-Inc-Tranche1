@@ -152,7 +152,8 @@
       var statusCell = document.createElement("td");
       statusCell.dataset.label = "Status";
       statusCell.appendChild(makeText("span",
-        booking.paymentStatus === "Paid" ? "ad-pill payment-status--paid" : "ad-pill ad-pill--pending",
+        booking.paymentStatus === "Paid" ? "ad-pill payment-status--paid" :
+          booking.paymentStatus === "Overdue" ? "ad-pill payment-status--overdue" : "ad-pill ad-pill--pending",
         booking.paymentStatus));
       row.appendChild(statusCell);
 
@@ -177,7 +178,8 @@
 
     byId("payment-receipt-status").textContent = booking.paymentStatus;
     byId("payment-receipt-status").className = booking.paymentStatus === "Paid"
-      ? "ad-pill payment-status--paid" : "ad-pill ad-pill--pending";
+      ? "ad-pill payment-status--paid"
+      : booking.paymentStatus === "Overdue" ? "ad-pill payment-status--overdue" : "ad-pill ad-pill--pending";
     byId("payment-receipt-reference").textContent = booking.reference;
     byId("payment-receipt-client").textContent = booking.client;
     byId("payment-receipt-package").textContent = packageName(booking);

@@ -9,7 +9,7 @@ requireAdminPage();
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Payments | Teyvat Travels Admin</title>
   <link rel="icon" href="../../assets/img/skill-issue-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="../../css/admin.css">
+  <link rel="stylesheet" href="../../css/admin.css?v=<?= filemtime(__DIR__ . '/../../css/admin.css') ?>">
 </head>
 <body class="ad-page">
   <a class="ad-skip" href="#ad-main">Skip to content</a>
@@ -196,7 +196,7 @@ requireAdminPage();
   <script src="../../js/packages-api.js" defer></script>
   <script src="../../js/admin-data.js" defer></script>
   <script src="../../js/admin-common.js" defer></script>
-  <script src="../../js/admin-payments.js" defer></script>
+  <script src="../../js/admin-payments.js?v=overdue-status-1" defer></script>
   <script>
     window.addEventListener("DOMContentLoaded", function () {
       /* Waits for the API-backed data before drawing the payment records view. */

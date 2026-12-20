@@ -94,6 +94,6 @@ requireCustomerPage();
       </section>
     </main>
   </div>
-  <script src="../../js/customer-account.js" defer></script>
+  <script src="../../js/customer-account.js?v=passenger-deadline-1" defer></script>
 </body>
 </html>

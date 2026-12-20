@@ -194,6 +194,7 @@
   let selectedBooking = null;
   let activeBookingFilter = "all";
   let bookingRequestId = 0;
+  let paymentTimer = null;
 
   /* Loads the customer booking list for a selected filter tab. */
   async function loadBookings(filter) {
@@ -222,7 +223,7 @@
       if (requestId !== bookingRequestId) return;
       message.textContent = error.message;
       document.getElementById("cust-bookings-count").textContent = "0 bookings";
-      list.innerHTML = '<tr class="cust-empty-row"><td colspan="7">Bookings could not be loaded.</td></tr>';
+      list.innerHTML = '<tr class="cust-empty-row"><td colspan="8">Bookings could not be loaded.</td></tr>';
     }
   }
 
@@ -231,7 +232,7 @@
     const list = document.getElementById("cust-bookings-list");
     list.textContent = "";
     if (bookings.length === 0) {
-      list.innerHTML = '<tr class="cust-empty-row"><td colspan="7">No bookings match this filter.</td></tr>';
+      list.innerHTML = '<tr class="cust-empty-row"><td colspan="8">No bookings match this filter.</td></tr>';
       return;
     }
     bookings.forEach(function (booking) {
@@ -242,7 +243,9 @@
         escHtml(booking.reference_no) + '</td><td>' + escHtml(formatDate(booking.departure_date)) +
         '</td><td>' + Number(booking.num_guests) + '</td><td class="cust-table__total">' +
         escHtml(formatMoney(booking.total_amount)) + '</td><td><span class="cust-status cust-status--' +
-        statusClass(booking.booking_status) + '">' + escHtml(booking.booking_status) + '</span></td>';
+        statusClass(booking.booking_status) + '">' + escHtml(booking.booking_status) + '</span></td>' +
+        '<td><span class="cust-status cust-status--' + statusClass(booking.payment_status) + '">' +
+        escHtml(booking.payment_status) + '</span></td>';
       const actionCell = document.createElement("td");
       actionCell.className = "cust-table__action";
       const button = document.createElement("button");
@@ -255,6 +258,151 @@
       row.appendChild(actionCell);
       list.appendChild(row);
     });
+  }
+
+  function renderPassengerRows(passengers) {
+    const body = document.getElementById("cust-detail-passengers");
+    body.textContent = "";
+    if (!passengers.length) {
+      body.innerHTML = '<tr class="cust-empty-row"><td colspan="4">Passenger details are not available.</td></tr>';
+      return;
+    }
+    passengers.forEach(function (passenger) {
+      const row = document.createElement("tr");
+      [passenger.full_name, passenger.age, passenger.contact_number, passenger.notes || "—"].forEach(function (value) {
+        const cell = document.createElement("td");
+        cell.textContent = String(value == null ? "—" : value);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+
+  function renderPaymentCountdown(booking) {
+    const countdown = document.getElementById("cust-detail-countdown");
+    const total = Number(booking.total_amount) || 0;
+    const paid = Number(booking.amount_paid) || 0;
+    countdown.classList.remove("cust-countdown--overdue");
+    if (paid >= total || booking.payment_status === "Paid") {
+      countdown.textContent = "Paid in full.";
+      return;
+    }
+    const parts = String(booking.due_date || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some(function (part) { return !Number.isFinite(part); })) {
+      countdown.textContent = "Payment deadline unavailable.";
+      return;
+    }
+    const deadline = new Date(parts[0], parts[1] - 1, parts[2] + 1).getTime();
+    const remaining = deadline - Date.now();
+    if (remaining <= 0 || booking.payment_status === "Overdue") {
+      countdown.textContent = "Overdue — payment deadline passed.";
+      countdown.classList.add("cust-countdown--overdue");
+      return;
+    }
+    const seconds = Math.floor(remaining / 1000);
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    countdown.textContent = "Time remaining: " + days + "d " +
+      String(hours).padStart(2, "0") + "h " + String(minutes).padStart(2, "0") +
+      "m " + String(remainder).padStart(2, "0") + "s";
+  }
+
+  function startPaymentCountdown(booking) {
+    window.clearInterval(paymentTimer);
+    renderPaymentCountdown(booking);
+    if (booking.payment_status !== "Paid" && booking.payment_status !== "Overdue" &&
+        Number(booking.amount_paid) < Number(booking.total_amount)) {
+      paymentTimer = window.setInterval(function () {
+        renderPaymentCountdown(booking);
+        if (document.getElementById("cust-detail-countdown").classList.contains("cust-countdown--overdue")) {
+          window.clearInterval(paymentTimer);
+          paymentTimer = null;
+        }
+      }, 1000);
+    }
+  }
+
+  function setPassengerMessage(text, success) {
+    const message = document.getElementById("cust-passenger-message");
+    message.textContent = text;
+    message.classList.toggle("cust-message--success", Boolean(success));
+  }
+
+  function startPassengerEdit(booking) {
+    const body = document.getElementById("cust-passenger-edit-rows");
+    const editor = document.getElementById("cust-passenger-editor");
+    const formMessage = document.getElementById("cust-passenger-form-message");
+    body.textContent = "";
+    formMessage.textContent = "";
+    (Array.isArray(booking.passengers) ? booking.passengers : []).forEach(function (passenger, index) {
+      const row = document.createElement("tr");
+      [
+        ["full_name", "text", 60],
+        ["age", "number", 3],
+        ["contact_number", "tel", 15],
+        ["notes", "text", 255]
+      ].forEach(function (field) {
+        const cell = document.createElement("td");
+        const input = document.createElement(field[0] === "notes" ? "textarea" : "input");
+        input.className = field[0] === "notes" ? "cust-textarea" : "cust-input";
+        if (field[0] !== "notes") input.type = field[1];
+        input.name = "passenger-" + index + "-" + field[0];
+        input.dataset.field = field[0];
+        input.maxLength = field[2];
+        input.value = String(passenger[field[0]] == null ? "" : passenger[field[0]]);
+        input.setAttribute("aria-label", "Passenger " + (index + 1) + " " + field[0].replace("_", " "));
+        if (field[0] !== "notes") input.required = true;
+        if (field[0] === "age") {
+          input.min = "0";
+          input.max = "120";
+          input.step = "1";
+        }
+        cell.appendChild(input);
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+    editor.hidden = false;
+    document.getElementById("cust-passenger-edit").hidden = true;
+    setPassengerMessage("", false);
+  }
+
+  async function savePassengerEdit(event) {
+    event.preventDefault();
+    if (!selectedBooking) return;
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const submit = form.querySelector('button[type="submit"]');
+    const message = document.getElementById("cust-passenger-form-message");
+    const rows = Array.from(document.querySelectorAll("#cust-passenger-edit-rows tr"));
+    const passengers = rows.map(function (row) {
+      const passenger = {};
+      row.querySelectorAll("[data-field]").forEach(function (field) {
+        passenger[field.dataset.field] = field.value.trim();
+      });
+      passenger.age = Number(passenger.age);
+      return passenger;
+    });
+    submit.disabled = true;
+    message.textContent = "";
+    try {
+      await request(new URL("api/customer.php?action=passengers", root).href, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ booking_id: selectedBooking.booking_id, passengers: passengers })
+      });
+      selectedBooking.passengers = passengers;
+      renderPassengerRows(passengers);
+      document.getElementById("cust-passenger-editor").hidden = true;
+      document.getElementById("cust-passenger-edit").hidden = false;
+      setPassengerMessage("Passenger details updated.", true);
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
   }
 
   /* Shows one booking in a native details dialog and enables cancellation if allowed. */
@@ -270,6 +418,13 @@
     const durationDays = Number(booking.duration_days);
     const durationNights = Number(booking.duration_nights);
     cancel.hidden = booking.booking_status !== "Pending";
+    const passengerEditButton = document.getElementById("cust-passenger-edit");
+    const passengerEditor = document.getElementById("cust-passenger-editor");
+    const departureDays = daysUntil(booking.departure_date);
+    passengerEditButton.hidden = departureDays === null || departureDays < 7 ||
+      !["Pending", "Confirmed"].includes(booking.booking_status);
+    passengerEditor.hidden = true;
+    setPassengerMessage("", false);
 
     setText("cust-detail-reference", "Reference " + booking.reference_no + " · Invoice " + booking.invoice_no);
     setText("cust-detail-destination", booking.nation);
@@ -288,6 +443,7 @@
     setText("cust-detail-due", formatMoney(Math.max(0, total - paid)));
     setText("cust-detail-total", formatMoney(total));
     setText("cust-detail-payment", "Payment status: " + booking.payment_status + " · Due date: " + formatDate(booking.due_date));
+    startPaymentCountdown(booking);
     status.className = "cust-status cust-status--" + statusClass(booking.booking_status);
     status.textContent = booking.booking_status;
 
@@ -312,15 +468,8 @@
       stops.appendChild(item);
     });
 
-    const passengers = document.getElementById("cust-detail-passengers");
-    passengers.textContent = "";
     const passengerRows = Array.isArray(booking.passengers) ? booking.passengers : [];
-    (passengerRows.length ? passengerRows : [{ full_name: "Passenger details are not available." }]).forEach(function (passenger) {
-      const item = document.createElement("li");
-      item.textContent = passenger.age == null ? passenger.full_name :
-        passenger.full_name + " (age " + passenger.age + ")";
-      passengers.appendChild(item);
-    });
+    renderPassengerRows(passengerRows);
 
     const items = document.getElementById("cust-detail-items");
     items.textContent = "";
@@ -338,11 +487,26 @@
     const dialog = document.getElementById("cust-booking-dialog");
     function closeDialog() {
       if (dialog.open) dialog.close();
+      window.clearInterval(paymentTimer);
+      paymentTimer = null;
     }
     document.getElementById("cust-booking-close").addEventListener("click", closeDialog);
     document.getElementById("cust-booking-close-bottom").addEventListener("click", closeDialog);
+    document.getElementById("cust-passenger-edit").addEventListener("click", function () {
+      if (selectedBooking) startPassengerEdit(selectedBooking);
+    });
+    document.getElementById("cust-passenger-edit-cancel").addEventListener("click", function () {
+      document.getElementById("cust-passenger-editor").hidden = true;
+      document.getElementById("cust-passenger-edit").hidden = false;
+      setPassengerMessage("", false);
+    });
+    document.getElementById("cust-passenger-form").addEventListener("submit", savePassengerEdit);
     dialog.addEventListener("click", function (event) {
       if (event.target === dialog) closeDialog();
+    });
+    dialog.addEventListener("close", function () {
+      window.clearInterval(paymentTimer);
+      paymentTimer = null;
     });
     document.getElementById("cust-booking-cancel").addEventListener("click", async function () {
       if (!selectedBooking || !window.confirm("Cancel this booking? This cannot be undone.")) return;

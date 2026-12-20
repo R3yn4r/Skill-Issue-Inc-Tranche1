@@ -43,23 +43,18 @@
     const button = document.createElement("button");
     button.className = "site-nav__link cust-account-menu__button";
     button.type = "button";
-    button.textContent = me.data.user.full_name.split(/\s+/)[0];
+    button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.5 3.4-5.5 7.5-5.5s6.8 2 7.5 5.5"/></svg>';
+    button.setAttribute("aria-label", "My account");
+    button.setAttribute("title", "My account");
     button.setAttribute("aria-expanded", "false");
 
     const panel = document.createElement("div");
     panel.className = "cust-account-menu__panel";
-    panel.hidden = true;
-    [
-      ["Overview", "html/customer-html/overview.php"],
-      ["My bookings", "html/customer-html/bookings.php"],
-      ["My profile", "html/customer-html/profile.php"],
-      ["My inquiries", "html/customer-html/inquiries.php"]
-    ].forEach(function (item) {
-      const accountLink = document.createElement("a");
-      accountLink.href = new URL(item[1], rootUrl).href;
-      accountLink.textContent = item[0];
-      panel.appendChild(accountLink);
-    });
+    panel.id = "customer-account-menu-panel";
+    const accountLink = document.createElement("a");
+    accountLink.href = new URL("html/customer-html/overview.php", rootUrl).href;
+    accountLink.textContent = "My account";
+    panel.appendChild(accountLink);
     const signOut = document.createElement("button");
     signOut.type = "button";
     signOut.textContent = "Sign out";
@@ -67,10 +62,20 @@
     menu.appendChild(button);
     menu.appendChild(panel);
     nav.appendChild(menu);
-
-    button.addEventListener("click", function () {
-      panel.hidden = !panel.hidden;
-      button.setAttribute("aria-expanded", String(!panel.hidden));
+    button.setAttribute("aria-controls", panel.id);
+    menu.addEventListener("mouseenter", function () {
+      button.setAttribute("aria-expanded", "true");
+    });
+    menu.addEventListener("mouseleave", function () {
+      button.setAttribute("aria-expanded", String(menu.contains(document.activeElement)));
+    });
+    menu.addEventListener("focusin", function () {
+      button.setAttribute("aria-expanded", "true");
+    });
+    menu.addEventListener("focusout", function (event) {
+      if (!menu.contains(event.relatedTarget)) {
+        button.setAttribute("aria-expanded", String(menu.matches(":hover")));
+      }
     });
 
     signOut.addEventListener("click", async function () {

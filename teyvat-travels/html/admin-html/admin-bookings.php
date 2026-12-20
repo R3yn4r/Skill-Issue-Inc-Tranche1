@@ -13,7 +13,7 @@ requireAdminPage();
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../../css/admin.css">
+  <link rel="stylesheet" href="../../css/admin.css?v=<?= filemtime(__DIR__ . '/../../css/admin.css') ?>">
 </head>
 <body class="ad-page">
   <a class="ad-skip" href="#ad-main">Skip to content</a>
@@ -180,8 +180,30 @@ requireAdminPage();
       <div><dt>Total</dt><dd id="detail-total"></dd></div>
       <div><dt>Booking status</dt><dd id="detail-booking-status"></dd></div>
       <div><dt>Payment status</dt><dd id="detail-payment-status"></dd></div>
+      <div><dt>Invoice number</dt><dd id="detail-invoice-number"></dd></div>
+      <div><dt>Payment deadline</dt><dd id="detail-due-date"></dd></div>
+      <div><dt>Time remaining</dt><dd class="bookings-detail-countdown" id="detail-countdown" role="timer" aria-live="off"></dd></div>
       <div><dt>Requested on</dt><dd id="detail-created"></dd></div>
     </dl>
+    <section class="bookings-detail-section" aria-labelledby="detail-invoice-heading">
+      <h3 id="detail-invoice-heading">Invoice line items</h3>
+      <div class="ad-tablewrap">
+        <table class="ad-table bookings-detail-table">
+          <thead><tr><th scope="col">Description</th><th scope="col">Quantity</th><th scope="col">Unit price</th><th scope="col">Line total</th></tr></thead>
+          <tbody id="detail-invoice-items"><tr><td colspan="4">Loading invoice items...</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="bookings-detail-section" aria-labelledby="detail-passengers-heading">
+      <h3 id="detail-passengers-heading">Passengers</h3>
+      <div class="ad-tablewrap">
+        <table class="ad-table bookings-detail-table">
+          <thead><tr><th scope="col">Name</th><th scope="col">Age</th><th scope="col">Contact</th><th scope="col">Notes</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="detail-passenger-rows"><tr><td colspan="5">Loading passengers...</td></tr></tbody>
+        </table>
+      </div>
+      <p class="ad-card__sub">Removing a passenger reduces the invoice and releases one seat. Removal is blocked after any payment or for the last passenger.</p>
+    </section>
     <div class="bookings-dialog-actions">
       <button class="ad-btn ad-btn--danger" type="button" id="detail-reject">Reject</button>
       <button class="ad-btn ad-btn--primary" type="button" id="detail-confirm">Confirm booking</button>
@@ -198,7 +220,7 @@ requireAdminPage();
   <script src="../../js/admin-data.js" defer></script>
   <script src="../../js/admin-common.js" defer></script>
   <script src="../../js/admin-availability.js" defer></script>
-  <script src="../../js/admin-bookings.js" defer></script>
+  <script src="../../js/admin-bookings.js?v=passenger-management-1" defer></script>
   <script>
     window.addEventListener("DOMContentLoaded", function () {
       /* Waits for the database and package APIs before showing the booking tools. */

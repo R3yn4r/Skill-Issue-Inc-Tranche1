@@ -438,6 +438,8 @@ try {
             [$customer, 'POST', 'api/bookings.php?action=create', []],
             [$admin, 'POST', 'api/bookings.php?action=status', []],
             [$admin, 'POST', 'api/bookings.php?action=payment', []],
+            [$admin, 'PUT', 'api/bookings.php?action=passenger', []],
+            [$admin, 'DELETE', 'api/bookings.php?action=passenger', []],
             [$admin, 'POST', 'api/packages.php', []],
             [$admin, 'POST', 'api/packages.php?action=status', []],
             [$admin, 'PUT', 'api/packages.php?id=1', []],
@@ -738,6 +740,83 @@ try {
         assertTest(count($match) === 1 && $match[0]['payment_status'] === 'Overdue',
             'Overdue was not reflected dynamically on read.');
         return 'An unpaid invoice past due_date reports Overdue on read without a scheduled job.';
+    });
+
+    recordCase($cases, 22, 'Director passenger and invoice management', static function () use ($admin, $customer): string {
+        $package = packageId();
+        $departure = makeDeparture($admin, $package, 2, 45);
+        $created = createBooking($customer, $package, $departure, 2);
+        assertTest($created['status'] === 201, 'Booking for director passenger management failed.');
+        $bookingId = (int) responseData($created)['booking_id'];
+        $invoice = dbOne(
+            'SELECT invoice_id, total_amount FROM invoices WHERE booking_id = :booking_id',
+            ['booking_id' => $bookingId]
+        );
+        $passengerIds = $GLOBALS['testDb']->query(
+            'SELECT passenger_id FROM passengers WHERE booking_id = ' . $bookingId . ' ORDER BY passenger_id'
+        )->fetchAll(PDO::FETCH_COLUMN);
+        assertTest(count($passengerIds) === 2, 'The initial passenger count was incorrect.');
+
+        $details = requestHttp($admin, 'GET', 'api/bookings.php?action=details&booking_id=' . $bookingId);
+        $detailData = responseData($details);
+        assertTest($details['status'] === 200 && count($detailData['passengers'] ?? []) === 2,
+            'Director booking details did not include passengers.');
+        assertTest(($detailData['booking']['invoice_no'] ?? '') === responseData($created)['invoice_no'] &&
+            count($detailData['items'] ?? []) === 1, 'Invoice reference or line items were missing.');
+        assertTest(requestHttp($customer, 'GET', 'api/bookings.php?action=details&booking_id=' . $bookingId)['status'] === 403,
+            'A customer accessed the director booking detail route.');
+
+        $updated = requestHttp($admin, 'PUT', 'api/bookings.php?action=passenger', [
+            'passenger_id' => (int) $passengerIds[0],
+            'full_name' => 'Director Edited Passenger',
+            'age' => 31,
+            'contact_number' => '+15551234567',
+            'notes' => 'Updated by director.',
+        ]);
+        assertTest($updated['status'] === 200 &&
+            dbValue('SELECT full_name FROM passengers WHERE passenger_id = :id', ['id' => (int) $passengerIds[0]]) ===
+                'Director Edited Passenger', 'Director passenger edit did not persist.');
+
+        $removed = requestHttp($admin, 'DELETE', 'api/bookings.php?action=passenger', [
+            'passenger_id' => (int) $passengerIds[1],
+        ]);
+        assertTest($removed['status'] === 200, 'Director passenger delete failed.');
+        $fare = dbOne(
+            'SELECT quantity, unit_price, line_total FROM invoice_items WHERE invoice_id = :invoice_id',
+            ['invoice_id' => $invoice['invoice_id']]
+        );
+        $newTotal = (float) $fare['unit_price'];
+        assertTest((int) dbValue('SELECT num_guests FROM bookings_reservations WHERE booking_id = :id', ['id' => $bookingId]) === 1,
+            'Booking guest count was not decremented.');
+        assertTest((int) $fare['quantity'] === 1 && (float) $fare['line_total'] === $newTotal &&
+            (float) dbValue('SELECT total_amount FROM invoices WHERE invoice_id = :id', ['id' => $invoice['invoice_id']]) === $newTotal,
+            'Invoice quantity or total was not reduced with the passenger.');
+        assertTest(dbValue('SELECT status FROM departures WHERE departure_id = :id', ['id' => $departure]) === 'Open',
+            'Released passenger seat did not reopen departure capacity.');
+        $lastPassenger = (int) dbValue(
+            'SELECT passenger_id FROM passengers WHERE booking_id = :booking_id',
+            ['booking_id' => $bookingId]
+        );
+        assertTest(requestHttp($admin, 'DELETE', 'api/bookings.php?action=passenger', [
+            'passenger_id' => $lastPassenger,
+        ])['status'] === 409, 'Director removed the last passenger.');
+
+        $paidDeparture = makeDeparture($admin, $package, 2, 45);
+        $paidBooking = createBooking($customer, $package, $paidDeparture, 2);
+        $paidId = (int) responseData($paidBooking)['booking_id'];
+        requestHttp($admin, 'POST', 'api/bookings.php?action=payment', [
+            'reference_no' => responseData($paidBooking)['reference_no'], 'amount_paid' => '1.00',
+        ]);
+        $paidPassenger = (int) dbValue(
+            'SELECT passenger_id FROM passengers WHERE booking_id = :booking_id ORDER BY passenger_id LIMIT 1',
+            ['booking_id' => $paidId]
+        );
+        assertTest(requestHttp($admin, 'DELETE', 'api/bookings.php?action=passenger', [
+            'passenger_id' => $paidPassenger,
+        ])['status'] === 409, 'Director removed a passenger after payment.');
+        assertTest((int) dbValue('SELECT COUNT(*) FROM passengers WHERE booking_id = :booking_id', ['booking_id' => $paidId]) === 2,
+            'Rejected paid passenger removal changed the passenger list.');
+        return 'Director detail shows invoice and passengers; edits persist, and unpaid deletes adjust booking, fare, total and capacity while paid/last-passenger deletes are blocked.';
     });
 } catch (Throwable $exception) {
     fwrite(STDERR, 'SETUP/ISOLATION ERROR: ' . $exception->getMessage() . PHP_EOL);

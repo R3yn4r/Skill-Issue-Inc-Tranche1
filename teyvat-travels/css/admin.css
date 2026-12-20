@@ -2067,6 +2067,12 @@ button.av-day:hover:not(:disabled) {
   color: var(--ad-accent);
 }
 
+.bookings-payment--overdue,
+.bookings-detail-countdown--overdue,
+.payment-status--overdue {
+  color: var(--ad-danger);
+}
+
 .bookings-view-button {
   padding: 0;
   border: 0;
@@ -2111,6 +2117,8 @@ button.av-day:hover:not(:disabled) {
 
 .bookings-dialog {
   position: relative;
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
   max-height: calc(100vh - 32px);
   overflow: auto;
 }
@@ -2160,6 +2168,46 @@ button.av-day:hover:not(:disabled) {
   min-width: 0;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.bookings-detail-section {
+  margin-top: 20px;
+}
+
+.bookings-detail-section h3 {
+  margin: 0 0 10px;
+  color: var(--ad-text);
+  font-size: 13px;
+}
+
+.bookings-detail-countdown {
+  color: var(--ad-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.bookings-detail-table {
+  min-width: 560px;
+  table-layout: auto;
+}
+
+.bookings-detail-table th,
+.bookings-detail-table td {
+  padding-right: 10px;
+  overflow-wrap: anywhere;
+}
+
+.bookings-detail-table .ad-input {
+  min-width: 105px;
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.bookings-passenger-action {
+  min-height: 32px;
+  margin: 2px 4px 2px 0;
+  padding: 0 9px;
+  font-size: 10px;
 }
 
 .bookings-dialog-actions {

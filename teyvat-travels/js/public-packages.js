@@ -9,6 +9,12 @@
   const filterButtons = Array.from(document.querySelectorAll(".home-page .pk-filter-chip"));
   const sortSelect = document.querySelector(".home-page .pk-sort");
   const resultsCount = document.querySelector(".home-page .pk-results-count");
+  const priceMinInput = document.getElementById("pk-price-min");
+  const priceMaxInput = document.getElementById("pk-price-max");
+  const durationMinInput = document.getElementById("pk-duration-min");
+  const durationMaxInput = document.getElementById("pk-duration-max");
+  const availabilitySelect = document.getElementById("pk-availability");
+  const clearFiltersButton = document.getElementById("pk-clear-filters");
   const message = document.getElementById("public-packages-error");
   let allPackages = [];
   let selectedNation = "all";
@@ -116,10 +122,33 @@
     }
   }
 
-  /* Filters the API catalog by nation and sorts only the matching packages. */
+  function numericFilterValue(input) {
+    if (!input || input.value.trim() === "") {
+      return null;
+    }
+    const value = Number(input.value);
+    return Number.isFinite(value) ? value : null;
+  }
+
+  /* Filters the API catalog by nation, price, duration, and available departure dates. */
   function updateCatalog() {
+    const minimumPrice = numericFilterValue(priceMinInput);
+    const maximumPrice = numericFilterValue(priceMaxInput);
+    const minimumDuration = numericFilterValue(durationMinInput);
+    const maximumDuration = numericFilterValue(durationMaxInput);
+    const availability = availabilitySelect ? availabilitySelect.value : "all";
     const visiblePackages = allPackages.filter(function (pkg) {
-      return selectedNation === "all" || pkg.nation === selectedNation;
+      const price = Number(pkg.base_price);
+      const duration = Number(pkg.duration_days);
+      const hasAvailability = Array.isArray(pkg.next_available_dates) && pkg.next_available_dates.length > 0;
+      if (selectedNation !== "all" && pkg.nation !== selectedNation) return false;
+      if (minimumPrice !== null && price < minimumPrice) return false;
+      if (maximumPrice !== null && price > maximumPrice) return false;
+      if (minimumDuration !== null && duration < minimumDuration) return false;
+      if (maximumDuration !== null && duration > maximumDuration) return false;
+      if (availability === "available" && !hasAvailability) return false;
+      if (availability === "unavailable" && hasAvailability) return false;
+      return true;
     });
     const sortOrder = sortSelect ? sortSelect.value : "default";
 
@@ -139,9 +168,9 @@
     }
     if (message) {
       if (visiblePackages.length === 0) {
-        message.textContent = selectedNation === "all"
+        message.textContent = allPackages.length === 0
           ? "No active tour packages are available right now."
-          : "No active packages are available for " + selectedNation + " right now.";
+          : "No packages match your filters. Adjust or clear the filters to see more.";
         message.hidden = false;
       } else {
         message.hidden = true;
@@ -175,6 +204,26 @@
       });
       if (sortSelect) {
         sortSelect.addEventListener("change", updateCatalog);
+      }
+      [priceMinInput, priceMaxInput, durationMinInput, durationMaxInput].forEach(function (input) {
+        if (input) input.addEventListener("input", updateCatalog);
+      });
+      if (availabilitySelect) {
+        availabilitySelect.addEventListener("change", updateCatalog);
+      }
+      if (clearFiltersButton) {
+        clearFiltersButton.addEventListener("click", function () {
+          [priceMinInput, priceMaxInput, durationMinInput, durationMaxInput].forEach(function (input) {
+            if (input) input.value = "";
+          });
+          if (availabilitySelect) availabilitySelect.value = "all";
+          selectedNation = "all";
+          filterButtons.forEach(function (button) {
+            button.setAttribute("aria-pressed", String(button.dataset.nation === "all"));
+          });
+          if (sortSelect) sortSelect.value = "default";
+          updateCatalog();
+        });
       }
       updateCatalog();
     } catch (error) {

@@ -12,6 +12,8 @@
   var sortKey = "createdAt";   // current sort column
   var sortAsc = false;         // true = ascending
   var toastTimer = null;
+  var detailCountdownTimer = null;
+  var currentDetail = null;
   var isBound = false;
 
   /* =========================================================
@@ -348,7 +350,9 @@
       paymentCell.textContent = booking.paymentStatus;
       paymentCell.className = booking.paymentStatus === "Paid"
         ? "bookings-payment bookings-payment--paid"
-        : "bookings-payment bookings-payment--pending";
+        : booking.paymentStatus === "Overdue"
+          ? "bookings-payment bookings-payment--overdue"
+          : "bookings-payment bookings-payment--pending";
     }
     row.appendChild(paymentCell);
 
@@ -540,10 +544,264 @@
     if (box) { box.hidden = true; box.textContent = ""; }
   }
 
+  function renderDetailCountdown(booking) {
+    var countdown = byId("detail-countdown");
+    var total = Number(booking.total_amount !== undefined ? booking.total_amount : booking.total);
+    var paid = Number(booking.amount_paid) || 0;
+    var status = booking.payment_status || booking.paymentStatus;
+    countdown.classList.remove("bookings-detail-countdown--overdue");
+    if (status === "Paid" || paid >= total) {
+      countdown.textContent = "Paid in full";
+      return;
+    }
+    var parts = String(booking.due_date || "").split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) {
+      countdown.textContent = "Unavailable";
+      return;
+    }
+    var deadline = new Date(parts[0], parts[1] - 1, parts[2] + 1).getTime();
+    var remaining = deadline - Date.now();
+    if (status === "Overdue" || remaining <= 0) {
+      countdown.textContent = "Overdue";
+      countdown.classList.add("bookings-detail-countdown--overdue");
+      return;
+    }
+    var seconds = Math.floor(remaining / 1000);
+    var days = Math.floor(seconds / 86400);
+    var hours = Math.floor((seconds % 86400) / 3600);
+    var minutes = Math.floor((seconds % 3600) / 60);
+    countdown.textContent = days + "d " + String(hours).padStart(2, "0") + "h " +
+      String(minutes).padStart(2, "0") + "m " +
+      String(seconds % 60).padStart(2, "0") + "s";
+  }
+
+  function startDetailCountdown(booking) {
+    window.clearInterval(detailCountdownTimer);
+    renderDetailCountdown(booking);
+    var paid = Number(booking.amount_paid) || 0;
+    var total = Number(booking.total_amount !== undefined ? booking.total_amount : booking.total);
+    var status = booking.payment_status || booking.paymentStatus;
+    if (status !== "Paid" && status !== "Overdue" && paid < total) {
+      detailCountdownTimer = window.setInterval(function () {
+        renderDetailCountdown(booking);
+        if (byId("detail-countdown").classList.contains("bookings-detail-countdown--overdue")) {
+          window.clearInterval(detailCountdownTimer);
+          detailCountdownTimer = null;
+        }
+      }, 1000);
+    }
+  }
+
   /* Shows an inline error inside the detail dialog. */
   function showDetailMessage(message) {
     var box = byId("booking-detail-message");
     if (box) { box.textContent = message; box.hidden = false; }
+  }
+
+  function renderInvoiceItems(items) {
+    var body = byId("detail-invoice-items");
+    body.textContent = "";
+    if (!items.length) {
+      body.innerHTML = '<tr><td colspan="4">No invoice line items are available.</td></tr>';
+      return;
+    }
+    items.forEach(function (item) {
+      var row = document.createElement("tr");
+      [
+        ["Description", item.description],
+        ["Quantity", String(item.quantity)],
+        ["Unit price", formatPeso(item.unit_price)],
+        ["Line total", formatPeso(item.line_total)]
+      ].forEach(function (cellData) {
+        var cell = createTextCell(cellData[1], "");
+        cell.dataset.label = cellData[0];
+        row.appendChild(cell);
+      });
+      body.appendChild(row);
+    });
+  }
+
+  function editableBooking(booking) {
+    var departureDate = String(booking.departure_date || booking.travelDate || "");
+    return departureDate !== "" &&
+      ["Pending", "Confirmed"].includes(booking.booking_status || booking.bookingStatus) &&
+      departureDate >= data().todayISO();
+  }
+
+  function renderPassengerRows(passengers, booking) {
+    var body = byId("detail-passenger-rows");
+    body.textContent = "";
+    if (!passengers.length) {
+      body.innerHTML = '<tr><td colspan="5">No passengers are recorded for this booking.</td></tr>';
+      return;
+    }
+    var canManage = editableBooking(booking);
+    var canDelete = canManage && Number(booking.amount_paid) === 0 && passengers.length > 1;
+    passengers.forEach(function (passenger) {
+      var row = document.createElement("tr");
+      [
+        ["Name", passenger.full_name],
+        ["Age", String(passenger.age)],
+        ["Contact", passenger.contact_number],
+        ["Notes", passenger.notes || "—"]
+      ].forEach(function (cellData) {
+        var cell = createTextCell(cellData[1], "");
+        cell.dataset.label = cellData[0];
+        row.appendChild(cell);
+      });
+      var actions = document.createElement("td");
+      actions.dataset.label = "Actions";
+      if (canManage) {
+        var edit = document.createElement("button");
+        edit.className = "ad-btn bookings-passenger-action";
+        edit.type = "button";
+        edit.textContent = "Edit";
+        edit.dataset.passengerAction = "edit";
+        edit.dataset.passengerId = String(passenger.passenger_id);
+        actions.appendChild(edit);
+        var remove = document.createElement("button");
+        remove.className = "ad-btn ad-btn--danger bookings-passenger-action";
+        remove.type = "button";
+        remove.textContent = "Delete";
+        remove.dataset.passengerAction = "delete";
+        remove.dataset.passengerId = String(passenger.passenger_id);
+        remove.disabled = !canDelete;
+        if (!canDelete) {
+          remove.title = Number(booking.amount_paid) > 0
+            ? "Passenger removal is unavailable after a payment."
+            : passengers.length <= 1
+              ? "A booking must keep at least one passenger."
+              : "Passenger removal is unavailable.";
+        }
+        actions.appendChild(remove);
+      } else {
+        actions.textContent = "—";
+      }
+      row.appendChild(actions);
+      body.appendChild(row);
+    });
+  }
+
+  async function loadBookingDetails(reference) {
+    var booking = data().getBookings().find(function (item) {
+      return item.reference === reference;
+    });
+    if (!booking) return;
+    var bookingId = booking.booking_id || booking.id;
+    try {
+      var details = await data().request(
+        "bookings.php?action=details&booking_id=" + encodeURIComponent(bookingId)
+      );
+      if (selectedReference !== reference) return;
+      clearDetailMessage();
+      currentDetail = details;
+      byId("detail-invoice-number").textContent = details.booking.invoice_no;
+      byId("detail-due-date").textContent = formatDate(details.booking.due_date, true);
+      startDetailCountdown(details.booking);
+      renderInvoiceItems(details.items || []);
+      renderPassengerRows(details.passengers || [], details.booking);
+    } catch (error) {
+      if (selectedReference !== reference) return;
+      showDetailMessage(error.message || "Booking details could not be loaded.");
+      renderInvoiceItems([]);
+      renderPassengerRows([], booking);
+    }
+  }
+
+  function editPassengerRow(passengerId) {
+    if (!currentDetail) return;
+    var passenger = currentDetail.passengers.find(function (item) {
+      return String(item.passenger_id) === String(passengerId);
+    });
+    if (!passenger) return;
+    var row = Array.from(byId("detail-passenger-rows").children).find(function (item) {
+      return item.querySelector('[data-passenger-id="' + passengerId + '"]');
+    });
+    if (!row) return;
+    row.textContent = "";
+    [
+      ["full_name", "text", 60],
+      ["age", "number", 3],
+      ["contact_number", "tel", 15],
+      ["notes", "text", 255]
+    ].forEach(function (field) {
+      var cell = document.createElement("td");
+      cell.dataset.label = field[0].replace("_", " ");
+      var input = document.createElement("input");
+      input.className = "ad-input";
+      input.type = field[1];
+      input.maxLength = field[2];
+      input.value = String(passenger[field[0]] == null ? "" : passenger[field[0]]);
+      input.dataset.field = field[0];
+      input.setAttribute("aria-label", "Passenger " + field[0].replace("_", " "));
+      if (field[0] !== "notes") input.required = true;
+      if (field[0] === "age") {
+        input.min = "0";
+        input.max = "120";
+        input.step = "1";
+      }
+      cell.appendChild(input);
+      row.appendChild(cell);
+    });
+    var actions = document.createElement("td");
+    actions.dataset.label = "Actions";
+    var save = document.createElement("button");
+    save.className = "ad-btn ad-btn--primary bookings-passenger-action";
+    save.type = "button";
+    save.textContent = "Save";
+    save.dataset.passengerAction = "save";
+    save.dataset.passengerId = String(passengerId);
+    var cancel = document.createElement("button");
+    cancel.className = "ad-btn bookings-passenger-action";
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    cancel.dataset.passengerAction = "cancel";
+    cancel.dataset.passengerId = String(passengerId);
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+    row.appendChild(actions);
+  }
+
+  async function savePassengerRow(passengerId, row, button) {
+    var passenger = { passenger_id: Number(passengerId) };
+    var fields = Array.from(row.querySelectorAll("[data-field]"));
+    var firstInvalid = fields.find(function (field) {
+      return !field.reportValidity();
+    });
+    if (firstInvalid) {
+      firstInvalid.focus();
+      return;
+    }
+    fields.forEach(function (field) {
+      passenger[field.dataset.field] = field.dataset.field === "age"
+        ? Number(field.value) : field.value.trim();
+    });
+    button.disabled = true;
+    try {
+      await data().mutate("bookings.php?action=passenger", "PUT", passenger);
+      await loadBookingDetails(selectedReference);
+      showToast("Passenger details updated.");
+    } catch (error) {
+      showDetailMessage(error.message || "Passenger could not be updated.");
+      button.disabled = false;
+    }
+  }
+
+  async function deletePassenger(passengerId) {
+    if (!window.confirm("Remove this passenger? The guest count and invoice will be reduced and one seat released. This is unavailable after any payment or for the last passenger.")) {
+      return;
+    }
+    try {
+      await data().mutate("bookings.php?action=passenger", "DELETE", {
+        passenger_id: Number(passengerId)
+      });
+      await Promise.all([data().loadBookings(), data().loadDepartures()]);
+      render();
+      openDetail(selectedReference);
+      showToast("Passenger removed; booking, invoice and seat availability were updated.");
+    } catch (error) {
+      showDetailMessage(error.message || "Passenger could not be removed.");
+    }
   }
 
   /* Opens the booking detail dialog and populates every field for the given reference.
@@ -581,6 +839,11 @@
     byId("detail-booking-status").textContent = booking.bookingStatus;
     byId("detail-payment-status").textContent =
       (booking.bookingStatus === "Rejected" || booking.bookingStatus === "Cancelled") ? "—" : booking.paymentStatus;
+    byId("detail-invoice-number").textContent = booking.invoice_no || "Loading...";
+    byId("detail-due-date").textContent = formatDate(booking.due_date, true);
+    startDetailCountdown(booking);
+    byId("detail-invoice-items").innerHTML = '<tr><td colspan="4">Loading invoice items...</td></tr>';
+    byId("detail-passenger-rows").innerHTML = '<tr><td colspan="5">Loading passengers...</td></tr>';
     var createdEl = byId("detail-created");
     if (createdEl) { createdEl.textContent = formatCreatedAt(booking.createdAt); }
 
@@ -602,6 +865,7 @@
     if (!byId("booking-detail-dialog").open) {
       byId("booking-detail-dialog").showModal();
     }
+    loadBookingDetails(reference);
   }
 
   /* Saves a partial update to the currently open booking and refreshes the view.
@@ -713,9 +977,30 @@
       if (viewButton) { openDetail(viewButton.dataset.reference); }
     });
 
+    byId("detail-passenger-rows").addEventListener("click", function (event) {
+      var button = event.target.closest("button[data-passenger-action]");
+      if (!button) return;
+      var passengerId = button.dataset.passengerId;
+      if (button.dataset.passengerAction === "edit") {
+        editPassengerRow(passengerId);
+      } else if (button.dataset.passengerAction === "delete") {
+        deletePassenger(passengerId);
+      } else if (button.dataset.passengerAction === "cancel") {
+        loadBookingDetails(selectedReference);
+      } else if (button.dataset.passengerAction === "save") {
+        savePassengerRow(passengerId, button.closest("tr"), button);
+      }
+    });
+
     /* Detail dialog action buttons. */
     byId("booking-detail-close").addEventListener("click", function () {
       byId("booking-detail-dialog").close();
+      window.clearInterval(detailCountdownTimer);
+      detailCountdownTimer = null;
+    });
+    byId("booking-detail-dialog").addEventListener("close", function () {
+      window.clearInterval(detailCountdownTimer);
+      detailCountdownTimer = null;
     });
     byId("detail-confirm").addEventListener("click", confirmSelected);
     byId("detail-reject").addEventListener("click", function () {

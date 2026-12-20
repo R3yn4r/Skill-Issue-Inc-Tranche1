@@ -180,6 +180,47 @@
   gap: 0.5rem;
 }
 
+.home-page .pk-filter-inputs {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  align-items: end;
+  gap: 0.7rem;
+}
+
+.home-page .pk-filter-field {
+  display: grid;
+  gap: 0.35rem;
+  color: #c9d2cf;
+  font-size: 0.72rem;
+}
+
+.home-page .pk-filter-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  color: #f5f7f6;
+  background: #1a2827;
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.home-page .pk-filter-clear {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  color: #dce5e1;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+}
+
 .home-page .pk-filter-chip {
   min-height: 2.5rem;
   padding: 0.55rem 0.85rem;
@@ -207,7 +248,9 @@
 }
 
 .home-page .pk-filter-chip:focus-visible,
-.home-page .pk-sort:focus-visible {
+.home-page .pk-sort:focus-visible,
+.home-page .pk-filter-input:focus-visible,
+.home-page .pk-filter-clear:focus-visible {
   outline: 3px solid #f5f7f6;
   outline-offset: 3px;
 }
@@ -232,6 +275,11 @@
 }
 
 .home-page .pk-sort option {
+  color: #f5f7f6;
+  background: #1a2827;
+}
+
+.home-page .pk-filter-input option {
   color: #f5f7f6;
   background: #1a2827;
 }
@@ -628,6 +676,10 @@
   .home-page .pk-sort {
     min-width: 0;
     width: 100%;
+  }
+
+  .home-page .pk-filter-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

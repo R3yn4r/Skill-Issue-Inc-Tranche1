@@ -74,8 +74,34 @@
 
                   <div class="bk-row">
                     <div class="bk-field">
-                      <label class="bk-label" for="bk-date">Departure date <span aria-hidden="true">*</span></label>
-                      <input class="bk-input" type="date" id="bk-date" name="date" required autocomplete="off">
+                      <label class="bk-label" for="bk-date-trigger">Departure date <span aria-hidden="true">*</span></label>
+                      <div class="bk-date-picker" id="bk-date-picker">
+                        <button class="bk-date-trigger" type="button" id="bk-date-trigger"
+                          aria-haspopup="grid" aria-controls="bk-calendar" aria-expanded="false">
+                          <span id="bk-date-label">Select departure date</span>
+                          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"></path></svg>
+                        </button>
+                        <div class="bk-calendar" id="bk-calendar" hidden>
+                          <div class="bk-calendar__head">
+                            <h4 class="bk-calendar__month" id="bk-calendar-month" aria-live="polite"></h4>
+                            <div class="bk-calendar__controls">
+                              <button class="bk-calendar__nav" type="button" id="bk-calendar-prev" aria-label="Previous month">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3-5 5 5 5"></path></svg>
+                              </button>
+                              <button class="bk-calendar__nav" type="button" id="bk-calendar-next" aria-label="Next month">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"></path></svg>
+                              </button>
+                            </div>
+                          </div>
+                          <div class="bk-calendar__grid" id="bk-calendar-days" role="grid" aria-labelledby="bk-calendar-month"></div>
+                          <ul class="bk-calendar__legend" aria-label="Calendar legend">
+                            <li class="bk-calendar__legend--available">Open departure</li>
+                            <li class="bk-calendar__legend--unavailable">Not available</li>
+                          </ul>
+                          <p class="bk-calendar__status" id="bk-calendar-status" aria-live="polite"></p>
+                        </div>
+                        <input class="bk-date-value" type="date" id="bk-date" name="date" required autocomplete="off" hidden>
+                      </div>
                       <p class="bk-error" id="bk-date-error" hidden></p>
                       <p class="bk-error" id="bk-api-error" role="alert" hidden></p>
                     </div>
@@ -184,6 +210,15 @@
     subtitle: byId("bk-subtitle"),
     destination: byId("bk-destination"),
     date: byId("bk-date"),
+    datePicker: byId("bk-date-picker"),
+    dateTrigger: byId("bk-date-trigger"),
+    dateLabel: byId("bk-date-label"),
+    calendar: byId("bk-calendar"),
+    calendarMonth: byId("bk-calendar-month"),
+    calendarDays: byId("bk-calendar-days"),
+    calendarPrev: byId("bk-calendar-prev"),
+    calendarNext: byId("bk-calendar-next"),
+    calendarStatus: byId("bk-calendar-status"),
     apiError: byId("bk-api-error"),
     travellers: byId("bk-travellers"),
     passengers: byId("bk-passengers"),
@@ -204,6 +239,8 @@
   const stepButtons = Array.from(overlay.querySelectorAll("[data-bk-step]"));
   const validatedFields = [els.date, els.ack];
   let passengerFields = [];
+  let availableDepartures = [];
+  let calendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 
   /* Formats a number as pesos, such as 25000 to a peso sign and 25,000. */
   function formatPeso(amount) {
@@ -387,6 +424,7 @@
   /* Shows or clears the inline error under a field and keeps aria attributes in sync. */
   function setFieldError(field, message) {
     const errorElement = byId(field.id + "-error");
+    const control = field === els.date ? els.dateTrigger : field;
     if (!errorElement) {
       return;
     }
@@ -394,13 +432,13 @@
     if (message) {
       errorElement.textContent = message;
       errorElement.hidden = false;
-      field.setAttribute("aria-invalid", "true");
-      field.setAttribute("aria-describedby", errorElement.id);
+      control.setAttribute("aria-invalid", "true");
+      control.setAttribute("aria-describedby", errorElement.id);
     } else {
       errorElement.textContent = "";
       errorElement.hidden = true;
-      field.removeAttribute("aria-invalid");
-      field.removeAttribute("aria-describedby");
+      control.removeAttribute("aria-invalid");
+      control.removeAttribute("aria-describedby");
     }
   }
 
@@ -448,7 +486,12 @@
         addReviewRow("Passenger notes", passenger.notes.value.trim(), true);
       }
     });
-    addReviewRow("Estimated total", formatPeso(pkg.price * state.travellers));
+    addReviewRow("Invoice number", "Assigned after the booking request is saved");
+    addReviewRow("Line item", "Package fare: " + pkg.title);
+    addReviewRow("Quantity", state.travellers + " " + travellerWord(state.travellers));
+    addReviewRow("Price per traveller", formatPeso(pkg.price));
+    addReviewRow("Line total", formatPeso(pkg.price * state.travellers));
+    addReviewRow("Estimated invoice total", formatPeso(pkg.price * state.travellers));
   }
 
   /* Validates the form, then moves to the review step or focuses the first problem. */
@@ -478,7 +521,7 @@
     });
 
     if (firstInvalid) {
-      firstInvalid.focus();
+      (firstInvalid === els.date ? els.dateTrigger : firstInvalid).focus();
       return;
     }
 
@@ -530,7 +573,8 @@
       const saved = result.data;
       els.doneMessage.textContent = "Your booking for " + pkg.name + " on " +
         formatDate(els.date.value) + " is Pending. Reference: " + saved.reference_no +
-        ". Invoice: " + saved.invoice_no + ". Total: " + formatPeso(saved.total_amount) + ".";
+        ". Invoice: " + saved.invoice_no + ". Total: " + formatPeso(saved.total_amount) +
+        ". Payment is due by " + formatDate(saved.due_date) + ".";
       setView("done");
       els.title.focus({ preventScroll: true });
     } catch (error) {
@@ -547,6 +591,12 @@
     form.reset();
     state.travellers = DEFAULT_TRAVELLERS;
     state.selectedDepartureId = null;
+    state.maxSlotsForDate = PACKAGES[state.key]
+      ? Math.min(MAX_TRAVELLERS, PACKAGES[state.key].maxGroupSize)
+      : MAX_TRAVELLERS;
+    els.dateLabel.textContent = "Select departure date";
+    els.calendarStatus.textContent = "Choose an open departure date.";
+    closeCalendar(false);
     passengerFields = [];
     els.passengers.textContent = "";
     validatedFields.forEach(function (field) {
@@ -649,6 +699,10 @@
 
     if (event.key === "Escape") {
       event.preventDefault();
+      if (!els.calendar.hidden) {
+        closeCalendar(true);
+        return;
+      }
       closePanel(state.view === "done");
       return;
     }
@@ -753,68 +807,170 @@
     els.apiError.hidden = true;
   }
 
-  /* Replaces the date field with available dates returned by the packages API. */
+  /* Updates the customer calendar from this package's open departures. */
   function populateAvailableDates() {
     const pkg = PACKAGES[state.key];
     if (!pkg) {
       return;
     }
     state.selectedDepartureId = null;
-    const existingSelect = byId("bk-date-select");
-    if (existingSelect) { existingSelect.remove(); }
-
-    const upcoming = pkg.nextAvailableDates.filter(function (departure) {
+    const upcoming = (Array.isArray(pkg.nextAvailableDates) ? pkg.nextAvailableDates : []).filter(function (departure) {
       return departure.travel_date >= tomorrowISO() && departure.available_slots > 0;
     });
-
-    const dateSelect = document.createElement("select");
-    dateSelect.id = "bk-date-select";
-    dateSelect.className = "bk-select";
-    dateSelect.name = "date";
-    dateSelect.setAttribute("aria-label", "Departure date");
-    dateSelect.required = true;
-
-    const placeholder = document.createElement("option");
-    placeholder.value = "";
-    placeholder.textContent = upcoming.length ? "Select departure date" : "No departure dates currently available";
-    placeholder.disabled = true;
-    placeholder.selected = true;
-    dateSelect.appendChild(placeholder);
-
-    upcoming.forEach(function (departure) {
-      const option = document.createElement("option");
-      option.value = departure.travel_date;
-      option.dataset.departureId = String(departure.id);
-      const dateParts = departure.travel_date.split("-").map(Number);
-      option.textContent = new Date(dateParts[0], dateParts[1] - 1, dateParts[2])
-        .toLocaleDateString("en-PH", {
-          weekday: "short", day: "numeric", month: "long", year: "numeric"
-        }) + " — " + departure.available_slots + " slot" +
-        (departure.available_slots === 1 ? "" : "s") + " left";
-      option.dataset.remaining = String(departure.available_slots);
-      dateSelect.appendChild(option);
+    availableDepartures = upcoming.slice().sort(function (left, right) {
+      return left.travel_date.localeCompare(right.travel_date);
     });
-
-    els.date.parentNode.insertBefore(dateSelect, els.date);
-    els.date.hidden = true;
-    els.date.disabled = false;
     els.date.value = "";
-    state.maxSlotsForDate = upcoming.length
+    els.dateLabel.textContent = "Select departure date";
+    closeCalendar(false);
+    state.maxSlotsForDate = availableDepartures.length
       ? Math.min(MAX_TRAVELLERS, pkg.maxGroupSize) : 0;
-    dateSelect.addEventListener("change", function () {
-      els.date.value = dateSelect.value;
-      const selected = dateSelect.options[dateSelect.selectedIndex];
-      state.selectedDepartureId = Number(selected.dataset.departureId);
-      const remaining = parseInt(selected.dataset.remaining, 10);
-      state.maxSlotsForDate = Math.min(remaining, MAX_TRAVELLERS, pkg.maxGroupSize);
-      if (state.travellers > state.maxSlotsForDate) {
-        state.travellers = state.maxSlotsForDate;
-      }
-      updateSummary();
-      if (els.date.getAttribute("aria-invalid") === "true") {
-        setFieldError(els.date, getError(els.date));
-      }
+    calendarMonth = availableDepartures.length
+      ? departureMonth(availableDepartures[0].travel_date)
+      : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    els.calendarStatus.textContent = availableDepartures.length
+      ? "Choose an open departure date."
+      : "No upcoming departures are currently available.";
+    renderCalendar();
+    if (els.dateTrigger.getAttribute("aria-invalid") === "true") {
+      setFieldError(els.date, getError(els.date));
+    }
+  }
+
+  function departureMonth(value) {
+    const parts = value.split("-").map(Number);
+    return new Date(parts[0], parts[1] - 1, 1);
+  }
+
+  function closeCalendar(restoreFocus) {
+    els.calendar.hidden = true;
+    els.dateTrigger.setAttribute("aria-expanded", "false");
+    if (restoreFocus) {
+      els.dateTrigger.focus();
+    }
+  }
+
+  function positionCalendar() {
+    const triggerBounds = els.dateTrigger.getBoundingClientRect();
+    const dialogBounds = dialog.getBoundingClientRect();
+    const spaceBelow = dialogBounds.bottom - triggerBounds.bottom - 8;
+    const spaceAbove = triggerBounds.top - dialogBounds.top - 8;
+    const opensAbove = spaceBelow < els.calendar.offsetHeight && spaceAbove > spaceBelow;
+    const availableSpace = Math.max(120, opensAbove ? spaceAbove : spaceBelow);
+
+    els.calendar.classList.toggle("bk-calendar--above", opensAbove);
+    els.calendar.style.maxHeight = availableSpace + "px";
+  }
+
+  function renderCalendar() {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstOfMonth = new Date(year, month, 1);
+    const earliestMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const latestMonth = availableDepartures.length
+      ? departureMonth(availableDepartures[availableDepartures.length - 1].travel_date)
+      : earliestMonth;
+    const monthIndex = year * 12 + month;
+    const earliestIndex = earliestMonth.getFullYear() * 12 + earliestMonth.getMonth();
+    const latestIndex = latestMonth.getFullYear() * 12 + latestMonth.getMonth();
+
+    els.calendarMonth.textContent = firstOfMonth.toLocaleDateString("en-PH", {
+      month: "long",
+      year: "numeric"
     });
+    els.calendarPrev.disabled = monthIndex <= earliestIndex;
+    els.calendarNext.disabled = monthIndex >= latestIndex;
+    els.calendarDays.textContent = "";
+
+    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(function (weekday) {
+      const heading = document.createElement("span");
+      heading.className = "bk-calendar__weekday";
+      heading.setAttribute("role", "columnheader");
+      heading.textContent = weekday;
+      els.calendarDays.appendChild(heading);
+    });
+
+    const today = toISODate(new Date());
+    for (let index = 0; index < 42; index += 1) {
+      const date = new Date(year, month, 1 - firstOfMonth.getDay() + index);
+      const isoDate = toISODate(date);
+      const inMonth = date.getMonth() === month;
+      const departure = inMonth ? availableDepartures.find(function (item) {
+        return item.travel_date === isoDate;
+      }) : null;
+      const day = document.createElement(departure ? "button" : "div");
+      day.className = "bk-calendar__day";
+      day.setAttribute("role", "gridcell");
+
+      if (!inMonth) {
+        day.classList.add("bk-calendar__day--outside");
+        day.setAttribute("aria-hidden", "true");
+      } else {
+        const isToday = isoDate === today;
+        const isSelected = isoDate === els.date.value;
+        if (isToday) {
+          day.classList.add("bk-calendar__day--today");
+        }
+        if (departure) {
+          day.type = "button";
+          day.classList.add("bk-calendar__day--available");
+          if (isSelected) {
+            day.classList.add("bk-calendar__day--selected");
+            day.setAttribute("aria-pressed", "true");
+          } else {
+            day.setAttribute("aria-pressed", "false");
+          }
+          day.setAttribute("aria-label", formatDate(isoDate) + ", " +
+            departure.available_slots + " " +
+            (departure.available_slots === 1 ? "slot" : "slots") + " left");
+          day.addEventListener("click", function () {
+            els.date.value = departure.travel_date;
+            els.dateLabel.textContent = formatDate(departure.travel_date);
+            state.selectedDepartureId = Number(departure.id);
+            state.maxSlotsForDate = Math.min(
+              Number(departure.available_slots),
+              MAX_TRAVELLERS,
+              PACKAGES[state.key].maxGroupSize
+            );
+            if (state.travellers > state.maxSlotsForDate) {
+              state.travellers = state.maxSlotsForDate;
+            }
+            els.calendarStatus.textContent = departure.available_slots + " " +
+              (departure.available_slots === 1 ? "slot remains" : "slots remain") +
+              " for this departure.";
+            renderCalendar();
+            closeCalendar(false);
+            updateSummary();
+            if (els.dateTrigger.getAttribute("aria-invalid") === "true") {
+              setFieldError(els.date, getError(els.date));
+            }
+          });
+        } else {
+          day.classList.add("bk-calendar__day--unavailable");
+          day.setAttribute("aria-label", formatDate(isoDate) + ", not available");
+        }
+
+        const number = document.createElement("span");
+        number.className = "bk-calendar__number";
+        number.textContent = String(date.getDate());
+        day.appendChild(number);
+
+        if (departure) {
+          const availability = document.createElement("span");
+          availability.className = "bk-calendar__availability";
+          availability.textContent = departure.available_slots + " left";
+          day.appendChild(availability);
+        }
+      }
+
+      if (!inMonth) {
+        const number = document.createElement("span");
+        number.className = "bk-calendar__number";
+        number.textContent = String(date.getDate());
+        day.appendChild(number);
+      }
+      els.calendarDays.appendChild(day);
+    }
   }
 
   /* Clamps the traveller stepper against the remaining capacity for the selected date. */
@@ -830,6 +986,24 @@
     els.date.min = tomorrowISO();
     setView("form");
 
+    els.dateTrigger.addEventListener("click", function () {
+      const isOpening = els.calendar.hidden;
+      els.calendar.hidden = !isOpening;
+      els.dateTrigger.setAttribute("aria-expanded", String(isOpening));
+      if (isOpening) {
+        renderCalendar();
+        positionCalendar();
+      }
+    });
+    els.calendarPrev.addEventListener("click", function () {
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1);
+      renderCalendar();
+    });
+    els.calendarNext.addEventListener("click", function () {
+      calendarMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1);
+      renderCalendar();
+    });
+
     triggers.forEach(function (trigger) {
       trigger.addEventListener("click", function () {
         openPanel(trigger).catch(function (error) {
@@ -839,6 +1013,9 @@
     });
 
     overlay.addEventListener("click", function (event) {
+      if (!els.datePicker.contains(event.target) && !els.calendar.hidden) {
+        closeCalendar(false);
+      }
       const stepButton = event.target.closest("[data-bk-step]");
       if (stepButton) {
         const step = Number(stepButton.dataset.bkStep);
