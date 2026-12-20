@@ -1040,4 +1040,23 @@
 
   /* Exposes the booking view to other admin scripts that still use this legacy module. */
   window.TTAdminBookings = { render: init };
+
+  /* External initialization keeps CSP from permitting inline script execution. */
+  window.addEventListener("DOMContentLoaded", function () {
+    window.TTAdmin.data.ready
+      .then(function () { return window.TTAdmin.data.loadPackages(); })
+      .then(function (packages) { window.TTAdminBookings.render(packages); })
+      .catch(function (error) {
+        window.TTAdmin.ui.toast(error.message || "Booking data could not be loaded.", true);
+      });
+
+    document.querySelectorAll(".bookings-table th[data-sort]").forEach(function (th) {
+      th.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          th.click();
+        }
+      });
+    });
+  });
 })();

@@ -221,27 +221,5 @@ requireAdminPage();
   <script src="../../js/admin-common.js" defer></script>
   <script src="../../js/admin-availability.js" defer></script>
   <script src="../../js/admin-bookings.js?v=passenger-management-1" defer></script>
-  <script>
-    window.addEventListener("DOMContentLoaded", function () {
-      /* Waits for the database and package APIs before showing the booking tools. */
-      window.TTAdmin.data.ready
-        .then(function () { return window.TTAdmin.data.loadPackages(); })
-        .then(function (packages) {
-          window.TTAdminBookings.render(packages);
-        })
-        .catch(function (error) {
-          window.TTAdmin.ui.toast(error.message || "Booking data could not be loaded.", true);
-        });
-      /* Lets keyboard users sort: Enter or Space on a column heading acts like a click. */
-      document.querySelectorAll(".bookings-table th[data-sort]").forEach(function (th) {
-        th.addEventListener("keydown", function (event) {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            th.click();
-          }
-        });
-      });
-    });
-  </script>
 </body>
 </html>

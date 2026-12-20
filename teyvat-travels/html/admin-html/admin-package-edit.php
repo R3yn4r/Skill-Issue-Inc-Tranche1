@@ -200,7 +200,7 @@ requireAdminPage();
     <h2 class="ad-dialog__title" id="ad-confirm-title" data-confirm-title></h2>
     <p class="ad-dialog__text" data-confirm-text></p>
     <div class="ad-dialog__actions">
-      <button class="ad-btn" type="button" onclick="this.closest('dialog').close('cancel')">Cancel</button>
+      <button class="ad-btn" type="button" data-confirm-cancel>Cancel</button>
       <button class="ad-btn ad-btn--primary" type="button" data-confirm-ok>Confirm</button>
     </div>
   </dialog>

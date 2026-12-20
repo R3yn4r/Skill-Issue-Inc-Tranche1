@@ -353,4 +353,14 @@
   }
 
   window.TTAdminPayments = { render: init };
+
+  /* External initialization keeps CSP from permitting inline script execution. */
+  window.addEventListener("DOMContentLoaded", function () {
+    window.TTAdmin.data.ready
+      .then(function () { return window.TTAdmin.data.loadPackages(); })
+      .then(function (packages) { window.TTAdminPayments.render(packages); })
+      .catch(function (error) {
+        window.TTAdmin.ui.toast(error.message || "Payment records could not be loaded.", true);
+      });
+  });
 })();

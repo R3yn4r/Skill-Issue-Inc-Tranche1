@@ -232,4 +232,29 @@
   }
 
   window.TTAdminInquiries = { render: init };
+
+  /* External initialization keeps CSP from permitting inline script execution. */
+  window.addEventListener("DOMContentLoaded", function () {
+    window.TTAdmin.data.ready
+      .then(function () { return window.TTAdmin.data.loadPackages(); })
+      .then(function (packages) { window.TTAdminInquiries.render(packages); })
+      .catch(function (error) {
+        window.TTAdmin.ui.toast(error.message || "Inquiries could not be loaded.", true);
+      });
+
+    var total = document.getElementById("inquiries-total");
+    var fresh = document.getElementById("inquiries-new");
+    var responded = document.getElementById("inquiries-responded");
+    var closed = document.getElementById("inquiries-closed");
+    var syncClosed = function () {
+      var all = Number(total.textContent);
+      var rest = all - Number(fresh.textContent) - Number(responded.textContent);
+      closed.textContent = Number.isFinite(rest) && rest >= 0 ? String(rest) : "\u2014";
+    };
+    var watcher = new MutationObserver(syncClosed);
+    [total, fresh, responded].forEach(function (node) {
+      watcher.observe(node, { childList: true, characterData: true, subtree: true });
+    });
+    syncClosed();
+  });
 })();

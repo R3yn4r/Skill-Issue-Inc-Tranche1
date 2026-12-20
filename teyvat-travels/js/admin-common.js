@@ -71,6 +71,7 @@
     }
 
     const confirmButton = dialog.querySelector("[data-confirm-ok]");
+    const cancelButton = dialog.querySelector("[data-confirm-cancel]");
     dialog.querySelector("[data-confirm-title]").textContent = options.title;
     dialog.querySelector("[data-confirm-text]").textContent = options.message;
     confirmButton.textContent = options.confirmLabel || "Confirm";
@@ -81,10 +82,15 @@
       function finish(result) {
         dialog.removeEventListener("close", onClose);
         confirmButton.removeEventListener("click", onOk);
+        cancelButton.removeEventListener("click", onCancel);
         resolve(result);
       }
       function onOk() {
         dialog.returnValue = "ok";
+        dialog.close();
+      }
+      function onCancel() {
+        dialog.returnValue = "cancel";
         dialog.close();
       }
       function onClose() {
@@ -92,6 +98,7 @@
       }
       dialog.returnValue = "cancel";
       confirmButton.addEventListener("click", onOk);
+      cancelButton.addEventListener("click", onCancel);
       dialog.addEventListener("close", onClose);
       dialog.showModal();
     });

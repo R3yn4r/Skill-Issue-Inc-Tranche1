@@ -415,4 +415,14 @@
     render: init,
     checkCapacity: checkCapacity
   };
+
+  /* External initialization keeps CSP from permitting inline script execution. */
+  window.addEventListener("DOMContentLoaded", function () {
+    window.TTAdmin.data.ready
+      .then(function () { return window.TTAdmin.data.loadPackages(); })
+      .then(function (packages) { window.TTAdminAvailability.render(packages); })
+      .catch(function (error) {
+        window.TTAdmin.ui.toast(error.message || "Availability could not be loaded.", true);
+      });
+  });
 })();

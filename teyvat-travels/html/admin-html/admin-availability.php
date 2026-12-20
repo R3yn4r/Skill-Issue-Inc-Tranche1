@@ -179,16 +179,5 @@ requireAdminPage();
   <script src="../../js/admin-data.js" defer></script>
   <script src="../../js/admin-common.js" defer></script>
   <script src="../../js/admin-availability.js" defer></script>
-  <script>
-    /* Waits for server data and active packages before showing the Availability calendar. */
-    window.addEventListener("DOMContentLoaded", function () {
-      window.TTAdmin.data.ready
-        .then(function () { return window.TTAdmin.data.loadPackages(); })
-        .then(function (packages) { window.TTAdminAvailability.render(packages); })
-        .catch(function (error) {
-          window.TTAdmin.ui.toast(error.message || "Availability could not be loaded.", true);
-        });
-    });
-  </script>
 </body>
 </html>
