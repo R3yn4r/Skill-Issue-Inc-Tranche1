@@ -61,10 +61,14 @@ function bookingView(array $row): array
 /* Generates a collision-checked server-side invoice or reference number. */
 function newInvoiceIdentifier(PDO $pdo, string $column, string $prefix): string
 {
-    if (!in_array($column, ['invoice_no', 'reference_no'], true)) {
+    $lookupQueries = [
+        'invoice_no' => 'SELECT invoice_id FROM invoices WHERE invoice_no = :value',
+        'reference_no' => 'SELECT invoice_id FROM invoices WHERE reference_no = :value',
+    ];
+    if (!isset($lookupQueries[$column])) {
         throw new InvalidArgumentException('Unsupported invoice identifier column.');
     }
-    $statement = $pdo->prepare('SELECT invoice_id FROM invoices WHERE ' . $column . ' = :value');
+    $statement = $pdo->prepare($lookupQueries[$column]);
     for ($attempt = 0; $attempt < 5; $attempt++) {
         $number = $prefix . strtoupper(bin2hex(random_bytes(5)));
         $statement->execute(['value' => $number]);
@@ -274,15 +278,19 @@ function listBookings(PDO $pdo): void
         $where[] = 'p.package_id = :package_id';
         $params['package_id'] = $packageId;
     }
-    foreach (['date_from' => '>=', 'date_to' => '<='] as $key => $operator) {
+    $dateFilters = [
+        'date_from' => ['sql' => 'd.departure_date >= :date_from', 'parameter' => 'date_from'],
+        'date_to' => ['sql' => 'd.departure_date <= :date_to', 'parameter' => 'date_to'],
+    ];
+    foreach ($dateFilters as $key => $filter) {
         $value = $_GET[$key] ?? null;
         if ($value !== null && $value !== '') {
             $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
             if (!$date || $date->format('Y-m-d') !== $value) {
                 jsonResponse(false, null, 'A date filter is invalid.', 422);
             }
-            $where[] = 'd.departure_date ' . $operator . ' :' . $key;
-            $params[$key] = $value;
+            $where[] = $filter['sql'];
+            $params[$filter['parameter']] = $value;
         }
     }
     $search = $_GET['search'] ?? '';
@@ -307,10 +315,15 @@ function listBookings(PDO $pdo): void
         'createdAt' => 'b.created_at',
         'bookingStatus' => 'b.booking_status',
     ];
+    $sortDirections = [
+        'asc' => 'ASC',
+        'desc' => 'DESC',
+    ];
     $sortKey = $_GET['sort'] ?? 'createdAt';
-    $direction = strtolower((string) ($_GET['direction'] ?? 'desc'));
+    $direction = $_GET['direction'] ?? 'desc';
+    $directionKey = is_string($direction) ? strtolower($direction) : '';
     if (!is_string($sortKey) || !isset($sortColumns[$sortKey]) ||
-        !in_array($direction, ['asc', 'desc'], true)) {
+        !isset($sortDirections[$directionKey])) {
         jsonResponse(false, null, 'Sort options are invalid.', 422);
     }
 
@@ -342,7 +355,7 @@ function listBookings(PDO $pdo): void
          JOIN tour_packages p ON p.package_id = d.package_id
          JOIN invoices i ON i.booking_id = b.booking_id
          WHERE ' . $filterSql . '
-         ORDER BY ' . $sortColumns[$sortKey] . ' ' . strtoupper($direction) . ', b.booking_id DESC
+         ORDER BY ' . $sortColumns[$sortKey] . ' ' . $sortDirections[$directionKey] . ', b.booking_id DESC
          LIMIT :limit OFFSET :offset'
     );
     foreach ($params as $key => $value) {

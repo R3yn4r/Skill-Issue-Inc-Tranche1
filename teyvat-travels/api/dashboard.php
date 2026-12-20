@@ -16,14 +16,18 @@ function adminDashboard(): void
     $to = $_GET['to'] ?? '';
     $where = ['1 = 1'];
     $params = [];
-    foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
-        $value = $$key;
+    $dateFilters = [
+        'from' => ['value' => $from, 'sql' => 'b.created_at >= :from'],
+        'to' => ['value' => $to, 'sql' => 'b.created_at <= :to'],
+    ];
+    foreach ($dateFilters as $key => $filter) {
+        $value = $filter['value'];
         if ($value !== '') {
             $date = is_string($value) ? DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
             if (!$date || $date->format('Y-m-d') !== $value) {
                 jsonResponse(false, null, 'Dashboard date range is invalid.', 422);
             }
-            $where[] = 'b.created_at ' . $operator . ' :' . $key;
+            $where[] = $filter['sql'];
             $params[$key] = $value . ($key === 'to' ? ' 23:59:59' : ' 00:00:00');
         }
     }
