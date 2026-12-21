@@ -42,7 +42,11 @@ function adminDashboard(): void
                 COALESCE(SUM(CASE WHEN b.booking_status = \'Pending\' THEN 1 ELSE 0 END), 0) AS pending_bookings,
                 COALESCE(SUM(CASE WHEN b.booking_status = \'Confirmed\' THEN 1 ELSE 0 END), 0) AS confirmed_bookings,
                 (SELECT COUNT(*) FROM tour_packages WHERE status = \'Active\') AS active_packages,
-                COALESCE(SUM(i.amount_paid), 0) AS total_revenue
+                COALESCE(SUM(i.amount_paid), 0) AS total_revenue,
+                COALESCE(SUM(CASE WHEN i.payment_status = \'Paid\' THEN 1 ELSE 0 END), 0) AS paid_bookings,
+                COALESCE(SUM(CASE WHEN b.booking_status = \'Confirmed\' AND i.payment_status <> \'Paid\'
+                                  THEN 1 ELSE 0 END), 0) AS awaiting_payment,
+                (SELECT COUNT(*) FROM clients_inquiries WHERE inquiry_status = \'New\') AS new_inquiries
          FROM bookings_reservations b
          JOIN invoices i ON i.booking_id = b.booking_id
          WHERE ' . $filter
@@ -117,6 +121,10 @@ function adminDashboard(): void
             'confirmedBookings' => (int) $summary['confirmed_bookings'],
             'activePackages' => (int) $summary['active_packages'],
             'totalRevenue' => (float) $summary['total_revenue'],
+            'newInquiries' => (int) $summary['new_inquiries'],
+            'paidTotal' => (float) $summary['total_revenue'],
+            'paidBookings' => (int) $summary['paid_bookings'],
+            'awaitingPayment' => (int) $summary['awaiting_payment'],
         ],
         'recentBookings' => $recent,
         'upcomingDepartures' => $departures,

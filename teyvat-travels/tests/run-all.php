@@ -1116,6 +1116,39 @@ try {
         }
         $check('api/dashboard.php', ['from' => '', 'to' => ''], 'Empty dashboard date filters');
 
+        $dashboardSummaryResponse = requestHttp($admin, 'GET', 'api/dashboard.php');
+        assertJsonApiResponse($dashboardSummaryResponse, 'Dashboard summary fields');
+        $dashboardData = responseData($dashboardSummaryResponse);
+        $dashboardSummary = is_array($dashboardData) ? ($dashboardData['summary'] ?? null) : null;
+        if (!is_array($dashboardSummary)) {
+            throw new RuntimeException('Dashboard summary fields were missing.');
+        }
+        foreach (['newInquiries', 'paidTotal', 'paidBookings', 'awaitingPayment'] as $field) {
+            assertTest(
+                isset($dashboardSummary[$field]) && is_numeric($dashboardSummary[$field]),
+                'Dashboard summary field ' . $field . ' was missing or non-numeric.'
+            );
+        }
+        $expectedNewInquiries = (int) dbValue(
+            'SELECT COUNT(*) FROM clients_inquiries WHERE inquiry_status = \'New\''
+        );
+        $expectedPaidBookings = (int) dbValue(
+            'SELECT COUNT(*) FROM invoices WHERE payment_status = \'Paid\''
+        );
+        $expectedAwaitingPayment = (int) dbValue(
+            'SELECT COUNT(*) FROM bookings_reservations b
+             JOIN invoices i ON i.booking_id = b.booking_id
+             WHERE b.booking_status = \'Confirmed\' AND i.payment_status <> \'Paid\''
+        );
+        $expectedPaidTotal = (float) dbValue('SELECT COALESCE(SUM(amount_paid), 0) FROM invoices');
+        assertTest(
+            (int) $dashboardSummary['newInquiries'] === $expectedNewInquiries &&
+            (int) $dashboardSummary['paidBookings'] === $expectedPaidBookings &&
+            (int) $dashboardSummary['awaitingPayment'] === $expectedAwaitingPayment &&
+            abs((float) $dashboardSummary['paidTotal'] - $expectedPaidTotal) < 0.01,
+            'Dashboard summary values did not match the test database.'
+        );
+
         foreach ([
             ['api/bookings.php', ['status' => 'invalid']],
             ['api/bookings.php', ['date_from' => 'not-a-date']],
